@@ -2,9 +2,9 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nasershofer2-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-           if-no-files-found: error
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 14
