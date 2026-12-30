@@ -59,6 +59,28 @@ class MeshBuilder {
         }
     }
 
+    fun currentFloatCount(): Int = count
+
+    fun rotateRangeY(startFloat: Int, pivotX: Float, pivotZ: Float, yawDeg: Float) {
+        if (kotlin.math.abs(yawDeg) < 0.01f) return
+        val rad = Math.toRadians(yawDeg.toDouble()).toFloat()
+        val c = cos(rad)
+        val s = sin(rad)
+        var i = startFloat
+        while (i + GameShaders.STRIDE_FLOATS <= count) {
+            val dx = data[i] - pivotX
+            val dz = data[i + 2] - pivotZ
+            data[i] = pivotX + dx * c + dz * s
+            data[i + 2] = pivotZ - dx * s + dz * c
+
+            val nx = data[i + 3]
+            val nz = data[i + 5]
+            data[i + 3] = nx * c + nz * s
+            data[i + 5] = -nx * s + nz * c
+            i += GameShaders.STRIDE_FLOATS
+        }
+    }
+
     fun vertex(
         x: Float, y: Float, z: Float,
         nx: Float, ny: Float, nz: Float,

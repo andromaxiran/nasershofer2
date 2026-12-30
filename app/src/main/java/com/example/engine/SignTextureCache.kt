@@ -178,24 +178,36 @@ class SignTextureCache(context: Context) {
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             typeface = displayTypeface
-            textSize = 42f
+            textSize = 40f
             textAlign = Paint.Align.CENTER
         }
-        c.drawText(badgeText, 73f, 92f, badgeTextPaint)
+        while (badgeTextPaint.measureText(badgeText) > 78f && badgeTextPaint.textSize > 22f) {
+            badgeTextPaint.textSize -= 2f
+        }
+        c.drawText(badgeText, 73f, 88f, badgeTextPaint)
 
+        // Title fits cleanly to the right of the badge (x = 132 .. 486, center = 309)
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
             typeface = displayTypeface
-            textSize = 54f
+            textSize = 52f
             textAlign = Paint.Align.CENTER
         }
-        c.drawText(titleText, w * 0.57f, 118f, titlePaint)
+        val maxTitleW = 344f
+        while (titlePaint.measureText(titleText) > maxTitleW && titlePaint.textSize > 26f) {
+            titlePaint.textSize -= 2f
+        }
+        c.drawText(titleText, 309f, 114f, titlePaint)
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = subColor
             typeface = bodyTypeface
-            textSize = 31f
+            textSize = 30f
             textAlign = Paint.Align.CENTER
+        }
+        val maxSubW = 448f
+        while (subPaint.measureText(subText) > maxSubW && subPaint.textSize > 18f) {
+            subPaint.textSize -= 1.5f
         }
         c.drawText(subText, w * 0.50f, 198f, subPaint)
 

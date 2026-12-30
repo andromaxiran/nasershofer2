@@ -52,6 +52,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private var dialogueClearAtMs = 0L
     private var policeAlertClearAtMs = 0L
+    private var lastCrashSpeechAtMs = 0L
     private var completedHandled = false
     private var failedHandled = false
     private var lastPhaseObserved = DrivePhase.APPROACHING_PICKUP
@@ -103,8 +104,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         if (physics.lastBumpEvent) {
             soundEngine.playImpact()
-            soundEngine.playNaserBreakdown(queueIfBusy = true)
-            showDialogue(GameCatalog.bumpLines.random(), NaserMood.WORRIED)
+            val nowCrashMs = System.currentTimeMillis()
+            val shouldSpeakCrash = !soundEngine.isVoicePlaying &&
+                (nowCrashMs - lastCrashSpeechAtMs) > 14_000L &&
+                kotlin.random.Random.nextFloat() < 0.25f
+            if (shouldSpeakCrash) {
+                lastCrashSpeechAtMs = nowCrashMs
+                soundEngine.playNaserBreakdown(queueIfBusy = false)
+                showDialogue(GameCatalog.bumpLines.random(), NaserMood.WORRIED)
+            }
         }
         if (physics.lastPotholeEvent) {
             soundEngine.playImpact()
@@ -509,7 +517,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun triggerCargoAction() {
-        if (physics.isInPickupZone()) {
+        if (physics.phase == DrivePhase.APPROACHING_PICKUP && physics.isInPickupZone()) {
             soundEngine.playCargoClang()
             physics.triggerStartLoading()
             physics.cameraMode = CameraMode.INSPECTION
@@ -520,7 +528,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isRahman = true
             )
             soundEngine.playRahman()
-        } else if (physics.isInDeliveryZone()) {
+        } else if (physics.phase == DrivePhase.HAULING && physics.isInDeliveryZone()) {
             soundEngine.playCargoClang()
             physics.triggerStartUnloading()
             physics.cameraMode = CameraMode.INSPECTION

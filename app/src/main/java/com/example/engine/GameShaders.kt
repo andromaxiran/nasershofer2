@@ -47,6 +47,9 @@ object GameShaders {
         uniform vec3 uHeadlightPos;
         uniform vec3 uHeadlightDir;
         uniform float uHeadlightOn;
+        uniform vec3 uOncomingLightPos;
+        uniform vec3 uOncomingLightDir;
+        uniform float uOncomingFlash;
         uniform vec3 uTintColor;
         uniform float uTintMix;
         uniform vec3 uTruckShadowPos;
@@ -105,10 +108,11 @@ object GameShaders {
                 albedo *= (1.0 - tireWear * 0.07);
                 roughness = mix(roughness, 0.36, tireWear * 0.35);
             } else if (detailType > 1.5 && detailType < 2.5) {
-                // Stratified Iranian Zagros rock / desert terrain shading
+                // Stratified Iranian Zagros rock / desert terrain shading with micro-relief normals
                 float bands = sin(vWorldPos.y * 0.95 + sin(vWorldPos.x * 0.085) * 2.2) * 0.5 + 0.5;
                 float grain = hash21(floor(vWorldPos.xz * 0.85));
-                albedo *= mix(0.83, 1.14, bands * 0.68 + grain * 0.32);
+                albedo *= mix(0.82, 1.16, bands * 0.68 + grain * 0.32);
+                N = normalize(N + vec3(sin(vWorldPos.z * 0.42), 0.0, cos(vWorldPos.x * 0.42)) * 0.09);
             } else if (detailType > 3.5 && detailType < 4.5) {
                 // Glossy cab glass reflecting sky gradient + crisp sun glint
                 float reflY = clamp(reflect(-V, N).y * 0.5 + 0.5, 0.0, 1.0);
@@ -117,6 +121,18 @@ object GameShaders {
                 albedo = mix(albedo, skyRefl, 0.68) + uSunColor * sunGlint * 1.25;
                 roughness = 0.07;
                 metallic = 0.78;
+            } else if (detailType > 5.5 && detailType < 6.5) {
+                // Character skin: warm pore softness & gentle velvet sheen
+                float cheekNoise = hash21(floor(vWorldPos.xz * 32.0 + vWorldPos.y * 24.0));
+                albedo *= (0.98 + cheekNoise * 0.04);
+                roughness = 0.48;
+                metallic = 0.02;
+            } else if (detailType > 6.5) {
+                // Character clothing: woven textile micro-texture
+                float weave = sin(vWorldPos.x * 95.0 + vWorldPos.y * 95.0) * sin(vWorldPos.z * 95.0 - vWorldPos.y * 95.0);
+                albedo *= (0.94 + weave * 0.06);
+                roughness = 0.86;
+                metallic = 0.03;
             }
 
             // Stylized wrap diffuse (keeps shadow side rich & colorful, never muddy black)
@@ -124,6 +140,11 @@ object GameShaders {
             float ndlWrap = clamp((ndlRaw + 0.26) / 1.26, 0.0, 1.0);
             float shadowSoft = smoothstep(0.0, 0.34, ndlRaw + 0.15);
             vec3 sunLight = uSunColor * (ndlWrap * mix(0.64, 1.08, shadowSoft));
+            if (detailType > 5.5 && detailType < 6.5) {
+                // Warm reddish-peach subsurface scattering across skin light/shadow terminator
+                float sssBand = smoothstep(-0.50, 0.18, ndlRaw) * (1.0 - smoothstep(0.05, 0.65, ndlRaw));
+                sunLight += vec3(1.0, 0.45, 0.30) * sssBand * 0.38;
+            }
 
             // Ground contact shadow under player tractor & semi-trailer (medium/high/ultra)
             float contactShadow = 1.0;
@@ -177,7 +198,25 @@ object GameShaders {
                         float cone = smoothstep(0.72, 0.95, dot(fDir, hDir));
                         float atten = 1.0 / (1.0 + dist * dist * 0.0065);
                         float upFace = max(dot(N, -fDir), 0.15);
-                        lit += vec3(1.0, 0.92, 0.72) * cone * atten * upFace * 0.85;
+                        lit += vec3(1.0, 0.92, 0.72) * cone * atten * upFace * 0.88;
+                    }
+                }
+            }
+
+            // Oncoming NPC car flashing high-beam headlights illuminating road & truck
+            if (uOncomingFlash > 0.01 && detailType < 3.0) {
+                vec3 oDir = normalize(uOncomingLightDir);
+                vec3 oRight = normalize(cross(oDir, vec3(0.0, 1.0, 0.0)));
+                for (int ob = -1; ob <= 1; ob += 2) {
+                    vec3 oLamp = uOncomingLightPos + oRight * (float(ob) * 0.62);
+                    vec3 toFragO = vWorldPos - oLamp;
+                    float oDist = length(toFragO);
+                    if (oDist > 0.3 && oDist < 58.0) {
+                        vec3 ofDir = toFragO / oDist;
+                        float oCone = smoothstep(0.76, 0.96, dot(ofDir, oDir));
+                        float oAtten = 1.0 / (1.0 + oDist * oDist * 0.0042);
+                        float oFace = max(dot(N, -ofDir), 0.22);
+                        lit += vec3(0.95, 0.97, 1.0) * oCone * oAtten * oFace * uOncomingFlash;
                     }
                 }
             }
@@ -189,12 +228,13 @@ object GameShaders {
 
             // Subtle golden aerial glow looking toward sun
             float sunLook = pow(max(dot(-V, L), 0.0), 5.0);
-            vec3 finalFog = mix(uFogColor, uSunColor, sunLook * 0.48);
+            vec3 finalFog = mix(uFogColor, uSunColor, sunLook * 0.52);
             vec3 color = mix(lit, finalFog, fogFactor);
 
-            // Soft filmic tone curve for vibrant commercial look
-            color = color / (color + vec3(0.84)) * 1.50;
-            color = pow(clamp(color, 0.0, 1.0), vec3(0.94));
+            // ACES-inspired filmic tone mapping for richer shadows and crisp automotive highlights
+            color *= 1.18;
+            color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
+            color = pow(clamp(color, 0.0, 1.0), vec3(0.92));
 
             gl_FragColor = vec4(color, 1.0);
         }
@@ -241,8 +281,8 @@ object GameShaders {
 
             // Glowing stylized sun disc, warm Mie scattering & subtle god-ray glow
             float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-            col += uSunColor * pow(sunAmt, 8.0) * 0.62;
-            col += vec3(1.0, 0.98, 0.90) * smoothstep(0.994, 0.9985, sunAmt) * 1.45;
+            col += uSunColor * pow(sunAmt, 6.0) * 0.68;
+            col += vec3(1.0, 0.98, 0.90) * smoothstep(0.993, 0.9985, sunAmt) * 1.55;
 
             // High twilight stars near zenith on medium+ quality
             if (uQualityLevel > 0.5 && d.y > 0.35 && uSkyTop.r < 0.25) {
@@ -254,16 +294,16 @@ object GameShaders {
                 }
             }
 
-            // Stylized multi-layered drifting golden clouds
+            // Stylized multi-layered drifting golden clouds with sunlit rim
             if (d.y > 0.04) {
                 vec2 uv = d.xz / (d.y + 0.16) * 2.4 + vec2(uTime * 0.014, uTime * 0.005);
                 float c = cloudNoise(uv) * 0.5 + cloudNoise(uv * 2.1 + 3.0) * 0.25;
                 if (uQualityLevel > 1.5) {
                     c += cloudNoise(uv * 4.3 + 7.2) * 0.12;
                 }
-                float mask = smoothstep(0.34, 0.90, c) * smoothstep(0.04, 0.24, d.y) * smoothstep(0.95, 0.38, d.y);
-                vec3 cloudCol = mix(uSkyHorizon * 1.15, vec3(1.0, 0.96, 0.90), sunAmt * 0.72 + 0.28);
-                col = mix(col, cloudCol, mask * 0.52);
+                float mask = smoothstep(0.32, 0.88, c) * smoothstep(0.04, 0.24, d.y) * smoothstep(0.95, 0.38, d.y);
+                vec3 cloudCol = mix(uSkyHorizon * 1.18, vec3(1.0, 0.96, 0.90) + uSunColor * 0.18, sunAmt * 0.76 + 0.24);
+                col = mix(col, cloudCol, mask * 0.56);
             }
 
             if (d.y < 0.0) {

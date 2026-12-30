@@ -12,21 +12,13 @@ class TruckAssets(
     val trailerChassis: GpuMesh,
     val steeringWheel: GpuMesh,
     val cargoMeshes: Map<CargoType, GpuMesh>,
-    val naserTorsoHead: GpuMesh,
-    val naserLeftArm: GpuMesh,
-    val naserRightArm: GpuMesh,
-    val naserLeftLeg: GpuMesh,
-    val naserRightLeg: GpuMesh,
-    val akbarTorsoHead: GpuMesh,
-    val akbarLeftArm: GpuMesh,
-    val akbarRightArm: GpuMesh,
-    val akbarLeftLeg: GpuMesh,
-    val akbarRightLeg: GpuMesh,
-    val rahmanTorsoHead: GpuMesh,
-    val rahmanLeftArm: GpuMesh,
-    val rahmanRightArm: GpuMesh,
-    val rahmanLeftLeg: GpuMesh,
-    val rahmanRightLeg: GpuMesh
+    val naserRig: CharacterRig,
+    val naserSeatedDriver: GpuMesh,
+    val akbarRig: CharacterRig,
+    val rahmanRig: CharacterRig,
+    val policeRig: CharacterRig,
+    val shopkeeperRig: CharacterRig,
+    val characterShadow: GpuMesh
 ) {
     fun release() {
         cabBody.release()
@@ -36,21 +28,13 @@ class TruckAssets(
         trailerChassis.release()
         steeringWheel.release()
         cargoMeshes.values.forEach { it.release() }
-        naserTorsoHead.release()
-        naserLeftArm.release()
-        naserRightArm.release()
-        naserLeftLeg.release()
-        naserRightLeg.release()
-        akbarTorsoHead.release()
-        akbarLeftArm.release()
-        akbarRightArm.release()
-        akbarLeftLeg.release()
-        akbarRightLeg.release()
-        rahmanTorsoHead.release()
-        rahmanLeftArm.release()
-        rahmanRightArm.release()
-        rahmanLeftLeg.release()
-        rahmanRightLeg.release()
+        naserRig.release()
+        naserSeatedDriver.release()
+        akbarRig.release()
+        rahmanRig.release()
+        policeRig.release()
+        shopkeeperRig.release()
+        characterShadow.release()
     }
 }
 
@@ -76,21 +60,13 @@ object TruckMeshFactory {
             trailerChassis = buildTrailerChassis(),
             steeringWheel = buildSteeringWheel(),
             cargoMeshes = cargoMap,
-            naserTorsoHead = buildNaserBodyAndHead(),
-            naserLeftArm = buildNaserLimb(0.11f, 0.62f, 0xFF14B8A6.toInt(), 0xFFD99E76.toInt(), isArm = true),
-            naserRightArm = buildNaserLimb(0.11f, 0.62f, 0xFF14B8A6.toInt(), 0xFFD99E76.toInt(), isArm = true),
-            naserLeftLeg = buildNaserLimb(0.13f, 0.72f, 0xFF2D3340.toInt(), 0xFF4A3123.toInt(), isArm = false),
-            naserRightLeg = buildNaserLimb(0.13f, 0.72f, 0xFF2D3340.toInt(), 0xFF4A3123.toInt(), isArm = false),
-            akbarTorsoHead = buildAkbarBodyAndHead(),
-            akbarLeftArm = buildNaserLimb(0.11f, 0.60f, 0xFF1E4E79.toInt(), 0xFFD99E76.toInt(), isArm = true),
-            akbarRightArm = buildAkbarWrenchArm(),
-            akbarLeftLeg = buildNaserLimb(0.13f, 0.70f, 0xFF1B3A5C.toInt(), 0xFF2B2420.toInt(), isArm = false),
-            akbarRightLeg = buildNaserLimb(0.13f, 0.70f, 0xFF1B3A5C.toInt(), 0xFF2B2420.toInt(), isArm = false),
-            rahmanTorsoHead = buildRahmanBodyAndHead(),
-            rahmanLeftArm = buildNaserLimb(0.11f, 0.60f, 0xFF2E5A44.toInt(), 0xFFD99E76.toInt(), isArm = true),
-            rahmanRightArm = buildRahmanClipboardArm(),
-            rahmanLeftLeg = buildNaserLimb(0.13f, 0.70f, 0xFF3E3A34.toInt(), 0xFF2B2420.toInt(), isArm = false),
-            rahmanRightLeg = buildNaserLimb(0.13f, 0.70f, 0xFF3E3A34.toInt(), 0xFF2B2420.toInt(), isArm = false)
+            naserRig = CharacterMeshFactory.buildNaserRig(),
+            naserSeatedDriver = CharacterMeshFactory.buildNaserSeatedDriver(),
+            akbarRig = CharacterMeshFactory.buildAkbarRig(),
+            rahmanRig = CharacterMeshFactory.buildRahmanRig(),
+            policeRig = CharacterMeshFactory.buildPoliceOfficerRig(),
+            shopkeeperRig = CharacterMeshFactory.buildShopkeeperRig(),
+            characterShadow = CharacterMeshFactory.buildShadowDisc()
         )
     }
 
@@ -421,108 +397,6 @@ object TruckMeshFactory {
         }
     }
 
-    /**
-     * Expressive stylized 3D Naser character!
-     * Origin at hip level (Y=0.75 above ground).
-     */
-    private fun buildNaserBodyAndHead(): GpuMesh {
-        val m = MeshBuilder()
-        val skin = 0xFFD99E76.toInt()
-        val shirt = 0xFF14B8A6.toInt()
-        val vest = 0xFF4B382A.toInt()
-        val mustache = 0xFF141114.toInt()
-        val cap = 0xFF262B38.toInt()
-
-        // Torso with quilted vest over turquoise collared shirt
-        m.addBeveledBox(0f, 0.36f, 0f, 0.62f, 0.72f, 0.42f, 0.10f, vest, roughness = 0.85f)
-        m.addBox(0f, 0.44f, 0.20f, 0.20f, 0.54f, 0.06f, shirt, roughness = 0.72f)
-        // Gold belt buckle
-        m.addBox(0f, 0.04f, 0.21f, 0.14f, 0.09f, 0.04f, 0xFFFFB830.toInt(), metallic = 0.85f, roughness = 0.25f)
-        // Neck
-        m.addCylinder(0f, 0.78f, 0f, 0.11f, 0.11f, 0.16f, 10, skin, 'Y', roughness = 0.72f)
-
-        // Large expressive cartoon head
-        m.addSphere(0f, 1.08f, 0f, 0.28f, 0.31f, 0.28f, 12, 14, skin, roughness = 0.62f)
-        // Ears
-        m.addSphere(-0.27f, 1.06f, 0f, 0.06f, 0.08f, 0.05f, 6, 8, skin, roughness = 0.65f)
-        m.addSphere(0.27f, 1.06f, 0f, 0.06f, 0.08f, 0.05f, 6, 8, skin, roughness = 0.65f)
-        // Prominent friendly nose
-        m.addSphere(0f, 1.04f, 0.28f, 0.07f, 0.09f, 0.08f, 8, 10, 0xFFCE8F66.toInt(), roughness = 0.6f)
-        // Expressive eyes (white + glossy dark pupil)
-        for (sx in listOf(-0.11f, 0.11f)) {
-            m.addSphere(sx, 1.14f, 0.23f, 0.062f, 0.068f, 0.035f, 8, 10, 0xFFFFFAF0.toInt(), roughness = 0.25f)
-            m.addSphere(sx, 1.14f, 0.26f, 0.034f, 0.038f, 0.02f, 6, 8, 0xFF141114.toInt(), metallic = 0.4f, roughness = 0.12f)
-            // Thick expressive eyebrows
-            m.addBox(sx, 1.24f, 0.24f, 0.11f, 0.038f, 0.04f, mustache, roughness = 0.9f)
-        }
-        // Signature huge curved black Iranian mustache!
-        m.addBeveledBox(0f, 0.97f, 0.27f, 0.28f, 0.085f, 0.09f, 0.03f, mustache, roughness = 0.92f)
-        m.addSphere(-0.16f, 0.96f, 0.25f, 0.08f, 0.052f, 0.055f, 6, 8, mustache, roughness = 0.92f)
-        m.addSphere(0.16f, 0.96f, 0.25f, 0.08f, 0.052f, 0.055f, 6, 8, mustache, roughness = 0.92f)
-        // Cheeky white smile peeking below mustache
-        m.addBox(0f, 0.91f, 0.24f, 0.16f, 0.045f, 0.04f, 0xFFFFFAF0.toInt(), roughness = 0.35f)
-
-        // Classic dark peaked Iranian driver cap
-        m.addSphere(0f, 1.24f, -0.02f, 0.30f, 0.18f, 0.30f, 10, 12, cap, halfDome = true, roughness = 0.78f)
-        m.addBox(0f, 1.23f, 0.22f, 0.40f, 0.04f, 0.28f, 0xFF1B1F29.toInt(), roughness = 0.72f)
-        m.addBox(0f, 1.28f, 0.27f, 0.10f, 0.05f, 0.03f, 0xFFFFB830.toInt(), metallic = 0.8f, roughness = 0.3f)
-
-        return m.uploadToGpu()
-    }
-
-    private fun buildNaserLimb(radius: Float, length: Float, mainCol: Int, tipCol: Int, isArm: Boolean): GpuMesh {
-        val m = MeshBuilder()
-        m.addCylinder(0f, -length * 0.5f, 0f, radius * 0.88f, radius, length, 10, mainCol, 'Y', roughness = 0.82f)
-        if (isArm) {
-            m.addSphere(0f, -length, 0f, radius * 0.9f, radius * 0.9f, radius * 0.9f, 8, 8, tipCol, roughness = 0.65f)
-        } else {
-            // Boot at bottom of leg
-            m.addBeveledBox(0f, -length - 0.06f, 0.08f, radius * 1.9f, 0.16f, 0.32f, 0.03f, tipCol, roughness = 0.7f)
-        }
-        return m.uploadToGpu()
-    }
-
-    /** Stylized Akbar Mechanic in blue workshop coveralls, orange cap, beard, and wrench! */
-    private fun buildAkbarBodyAndHead(): GpuMesh {
-        val m = MeshBuilder()
-        val skin = 0xFFD2936B.toInt()
-        val overalls = 0xFF1E4E79.toInt()
-        val shirt = 0xFFE87A14.toInt()
-        val beard = 0xFF3E3A3D.toInt()
-        val cap = 0xFFD95B26.toInt()
-
-        m.addBeveledBox(0f, 0.35f, 0f, 0.64f, 0.70f, 0.42f, 0.10f, overalls, roughness = 0.86f)
-        m.addBox(0f, 0.56f, 0.20f, 0.24f, 0.26f, 0.06f, shirt, roughness = 0.75f)
-        m.addBox(0f, 0.16f, 0.21f, 0.34f, 0.22f, 0.05f, 0xFF173A5A.toInt(), roughness = 0.8f) // chest tool pocket
-        m.addBox(-0.08f, 0.28f, 0.23f, 0.04f, 0.14f, 0.03f, 0xFFFFB830.toInt(), metallic = 0.8f, roughness = 0.25f)
-        m.addCylinder(0f, 0.76f, 0f, 0.11f, 0.11f, 0.16f, 10, skin, 'Y', roughness = 0.72f)
-
-        m.addSphere(0f, 1.06f, 0f, 0.27f, 0.30f, 0.27f, 12, 14, skin, roughness = 0.62f)
-        m.addSphere(0f, 1.02f, 0.27f, 0.065f, 0.085f, 0.075f, 8, 10, 0xFFC8835B.toInt(), roughness = 0.6f)
-        for (sx in listOf(-0.10f, 0.10f)) {
-            m.addSphere(sx, 1.12f, 0.22f, 0.058f, 0.062f, 0.035f, 8, 10, 0xFFFFFAF0.toInt(), roughness = 0.25f)
-            m.addSphere(sx, 1.12f, 0.25f, 0.032f, 0.035f, 0.02f, 6, 8, 0xFF141114.toInt(), metallic = 0.4f, roughness = 0.12f)
-            m.addBox(sx, 1.21f, 0.23f, 0.11f, 0.035f, 0.04f, beard, roughness = 0.9f)
-        }
-        // Mechanic mustache & short beard
-        m.addBeveledBox(0f, 0.93f, 0.23f, 0.30f, 0.14f, 0.11f, 0.04f, beard, roughness = 0.92f)
-        m.addBox(0f, 0.91f, 0.25f, 0.14f, 0.04f, 0.04f, 0xFFFFFAF0.toInt(), roughness = 0.35f)
-        // Orange mechanic cap
-        m.addSphere(0f, 1.22f, -0.02f, 0.29f, 0.18f, 0.29f, 10, 12, cap, halfDome = true, roughness = 0.76f)
-        m.addBox(0f, 1.21f, 0.22f, 0.38f, 0.04f, 0.26f, 0xFF262A34.toInt(), roughness = 0.72f)
-        return m.uploadToGpu()
-    }
-
-    private fun buildAkbarWrenchArm(): GpuMesh {
-        val m = MeshBuilder()
-        m.addCylinder(0f, -0.30f, 0f, 0.10f, 0.11f, 0.60f, 10, 0xFF1E4E79.toInt(), 'Y', roughness = 0.82f)
-        m.addSphere(0f, -0.60f, 0f, 0.095f, 0.095f, 0.095f, 8, 8, 0xFFD2936B.toInt(), roughness = 0.65f)
-        // Shiny chrome spanner wrench in hand!
-        m.addBox(0f, -0.64f, 0.18f, 0.05f, 0.05f, 0.48f, CHROME, metallic = 0.95f, roughness = 0.18f)
-        m.addBox(0f, -0.64f, 0.43f, 0.14f, 0.06f, 0.11f, CHROME, metallic = 0.95f, roughness = 0.18f)
-        return m.uploadToGpu()
-    }
-
     /** Exterior glossy cab glass separated so CameraMode.CABIN can hide opaque panes for clear driving view */
     private fun buildCabGlass(): GpuMesh {
         val m = MeshBuilder()
@@ -534,44 +408,6 @@ object TruckMeshFactory {
         // Roof skylights
         m.addBox(-0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
         m.addBox(0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
-        return m.uploadToGpu()
-    }
-
-    /** Friendly Rahman cargo terminal foreman in olive shirt, saffron safety vest, and clipboard */
-    private fun buildRahmanBodyAndHead(): GpuMesh {
-        val m = MeshBuilder()
-        val skin = 0xFFD99E76.toInt()
-        val shirt = 0xFF2E5A44.toInt()
-        val vest = 0xFFF59E0B.toInt()
-        val hair = 0xFF2A2628.toInt()
-
-        m.addBeveledBox(0f, 0.35f, 0f, 0.60f, 0.68f, 0.40f, 0.10f, vest, roughness = 0.78f)
-        m.addBox(0f, 0.44f, 0.19f, 0.22f, 0.50f, 0.06f, shirt, roughness = 0.75f)
-        m.addBox(0f, 0.20f, 0.21f, 0.58f, 0.07f, 0.04f, 0xFFE2E8F0.toInt(), emissive = 0.35f, detailType = 3f) // reflective vest stripe
-        m.addCylinder(0f, 0.75f, 0f, 0.11f, 0.11f, 0.15f, 10, skin, 'Y', roughness = 0.72f)
-
-        m.addSphere(0f, 1.05f, 0f, 0.26f, 0.29f, 0.26f, 12, 14, skin, roughness = 0.62f)
-        m.addSphere(0f, 1.01f, 0.26f, 0.065f, 0.08f, 0.07f, 8, 10, 0xFFCE8F66.toInt(), roughness = 0.6f)
-        for (sx in listOf(-0.10f, 0.10f)) {
-            m.addSphere(sx, 1.11f, 0.21f, 0.056f, 0.060f, 0.032f, 8, 10, 0xFFFFFAF0.toInt(), roughness = 0.25f)
-            m.addSphere(sx, 1.11f, 0.24f, 0.032f, 0.035f, 0.02f, 6, 8, 0xFF141114.toInt(), metallic = 0.4f, roughness = 0.12f)
-            m.addBox(sx, 1.19f, 0.22f, 0.10f, 0.032f, 0.04f, hair, roughness = 0.9f)
-        }
-        m.addBeveledBox(0f, 0.95f, 0.25f, 0.22f, 0.065f, 0.07f, 0.025f, hair, roughness = 0.9f)
-        m.addBox(0f, 0.90f, 0.24f, 0.14f, 0.04f, 0.04f, 0xFFFFFAF0.toInt(), roughness = 0.35f)
-        // Yellow cargo terminal hard hat
-        m.addSphere(0f, 1.22f, 0f, 0.29f, 0.18f, 0.30f, 10, 12, 0xFFFFC845.toInt(), halfDome = true, metallic = 0.25f, roughness = 0.35f)
-        m.addBox(0f, 1.21f, 0.22f, 0.38f, 0.04f, 0.22f, 0xFFFFC845.toInt(), roughness = 0.35f)
-        return m.uploadToGpu()
-    }
-
-    private fun buildRahmanClipboardArm(): GpuMesh {
-        val m = MeshBuilder()
-        m.addCylinder(0f, -0.30f, 0f, 0.10f, 0.11f, 0.60f, 10, 0xFF2E5A44.toInt(), 'Y', roughness = 0.82f)
-        m.addSphere(0f, -0.60f, 0f, 0.095f, 0.095f, 0.095f, 8, 8, 0xFFD99E76.toInt(), roughness = 0.65f)
-        // Cargo delivery clipboard + manifest paper
-        m.addBox(0f, -0.62f, 0.18f, 0.24f, 0.03f, 0.32f, 0xFF8C5A34.toInt(), roughness = 0.7f)
-        m.addBox(0f, -0.60f, 0.18f, 0.20f, 0.02f, 0.26f, 0xFFF8FAFC.toInt(), roughness = 0.45f)
         return m.uploadToGpu()
     }
 }

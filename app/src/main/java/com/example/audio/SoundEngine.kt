@@ -349,8 +349,13 @@ class SoundEngine(private val context: Context) {
         )
     }
 
+    @Volatile private var lastRahmanAtMs = 0L
+
     fun playRahman(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(rahmanPool.next(), onCompleted = onCompleted)
+        val now = System.currentTimeMillis()
+        if (now - lastRahmanAtMs < 1800L) return
+        lastRahmanAtMs = now
+        playVoiceClip(rahmanPool.next(), queueIfBusy = false, onCompleted = onCompleted)
     }
 
     fun playNaserBreakdown(queueIfBusy: Boolean = false, onCompleted: (() -> Unit)? = null) {

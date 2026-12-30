@@ -102,6 +102,7 @@ class NaserGLRenderer(
     private var uSkyColor = 0; private var uAmbientColor = 0; private var uFogColor = 0
     private var uFogDensity = 0; private var uTime = 0
     private var uHeadlightPos = 0; private var uHeadlightDir = 0; private var uHeadlightOn = 0
+    private var uOncomingLightPos = 0; private var uOncomingLightDir = 0; private var uOncomingFlash = 0
     private var uTintColor = 0; private var uTintMix = 0
     private var uTruckShadowPos = 0; private var uTruckShadowSC = 0
     private var uTrailerShadowPos = 0; private var uTrailerShadowSC = 0
@@ -152,6 +153,9 @@ class NaserGLRenderer(
         uHeadlightPos = GLES20.glGetUniformLocation(worldProgram, "uHeadlightPos")
         uHeadlightDir = GLES20.glGetUniformLocation(worldProgram, "uHeadlightDir")
         uHeadlightOn = GLES20.glGetUniformLocation(worldProgram, "uHeadlightOn")
+        uOncomingLightPos = GLES20.glGetUniformLocation(worldProgram, "uOncomingLightPos")
+        uOncomingLightDir = GLES20.glGetUniformLocation(worldProgram, "uOncomingLightDir")
+        uOncomingFlash = GLES20.glGetUniformLocation(worldProgram, "uOncomingFlash")
         uTintColor = GLES20.glGetUniformLocation(worldProgram, "uTintColor")
         uTintMix = GLES20.glGetUniformLocation(worldProgram, "uTintMix")
         uTruckShadowPos = GLES20.glGetUniformLocation(worldProgram, "uTruckShadowPos")
@@ -295,6 +299,7 @@ class NaserGLRenderer(
         GLES20.glUniform1f(uReflectionsOn, if (playerProgress.reflectionsEnabled) 1f else 0f)
 
         if (currentScreen == GameScreen.GARAGE) {
+            GLES20.glUniform1f(uOncomingFlash, 0f)
             GLES20.glUniform3f(uTruckShadowPos, 0f, 0f, 0f)
             GLES20.glUniform2f(uTruckShadowSC, 0f, 1f)
             GLES20.glUniform3f(uTrailerShadowPos, 0f, 0f, -6.05f)
@@ -304,6 +309,37 @@ class NaserGLRenderer(
             drawNaser(truck, 2.55f, 0f, 1.55f, -35f, waving = true)
             drawAkbar(truck, -2.55f, 0f, 2.15f, 42f)
         } else {
+            // Find closest approaching oncoming car to cast flashing high-beam headlights onto the road
+            var bestOncomingDist = Float.MAX_VALUE
+            var bestOncomingX = 0f
+            var bestOncomingY = 0f
+            var bestOncomingZ = 0f
+            var bestOncomingYawRad = 0f
+            var bestOncomingFlash = 0f
+            for ((idx, npc) in physics.npcVehicles.withIndex()) {
+                if (npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
+                    val dz = npc.z - physics.truckZ
+                    if (dz in 2f..120f && dz < bestOncomingDist) {
+                        val flash = oncomingFlashStrength(physics.simTime, idx, dz)
+                        bestOncomingDist = dz
+                        bestOncomingX = RoadSpline.centerX(npc.z, physics.biomeSeed) + npc.laneOffset
+                        bestOncomingY = RoadSpline.elevationY(npc.z, physics.biomeSeed)
+                        bestOncomingZ = npc.z
+                        bestOncomingYawRad = Math.toRadians(npc.headingDeg.toDouble()).toFloat()
+                        bestOncomingFlash = flash
+                    }
+                }
+            }
+            if (bestOncomingDist < 120f) {
+                val fx = sin(bestOncomingYawRad)
+                val fz = cos(bestOncomingYawRad)
+                GLES20.glUniform3f(uOncomingLightPos, bestOncomingX + fx * 2.1f, bestOncomingY + 0.72f, bestOncomingZ + fz * 2.1f)
+                GLES20.glUniform3f(uOncomingLightDir, fx, -0.06f, fz)
+                GLES20.glUniform1f(uOncomingFlash, bestOncomingFlash)
+            } else {
+                GLES20.glUniform1f(uOncomingFlash, 0f)
+            }
+
             val trYawRad = Math.toRadians(physics.trailerYawDeg.toDouble()).toFloat()
             val hitchX = physics.truckX - sin(tYawRad) * 1.65f
             val hitchZ = physics.truckZ - cos(tYawRad) * 1.65f
@@ -357,7 +393,46 @@ class NaserGLRenderer(
                 }
             }
 
+            // Additive volumetric headlight beams + flashing oncoming xenon flares!
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+            GLES20.glDepthMask(false)
+            for ((idx, npc) in physics.npcVehicles.withIndex()) {
+                if (npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
+                    val dz = npc.z - physics.truckZ
+                    if (dz in 2f..125f) {
+                        val flash = oncomingFlashStrength(physics.simTime, idx, dz)
+                        val nx = RoadSpline.centerX(npc.z, physics.biomeSeed) + npc.laneOffset
+                        val ny = RoadSpline.elevationY(npc.z, physics.biomeSeed)
+                        val frontZ = if (npc.vehicleType == NpcVehicleType.NISSAN_BLUE) 2.02f else 2.14f
+                        val flareScale = if (flash > 0.9f) 1.45f else 0.70f
+                        drawMesh(world.headlightGlowMesh) {
+                            Math3D.setIdentity(it)
+                            Math3D.translate(it, nx, ny, npc.z)
+                            Math3D.rotateY(it, npc.headingDeg)
+                            Math3D.translate(it, 0f, 0.68f, frontZ)
+                            Math3D.scale(it, 1.0f, flareScale, flareScale)
+                        }
+                    }
+                }
+            }
+            if (physics.headlightsOn && !(inGameplay && physics.cameraMode == CameraMode.CABIN)) {
+                drawMesh(world.headlightGlowMesh) {
+                    Math3D.setIdentity(it)
+                    Math3D.translate(it, physics.truckX, physics.truckY + physics.suspBounceY, physics.truckZ)
+                    Math3D.rotateY(it, physics.truckYawDeg)
+                    Math3D.translate(it, 0f, 1.02f, 3.36f)
+                    Math3D.scale(it, 1.38f, 1.05f, 1.35f)
+                }
+            }
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+
             val inCabinView = inGameplay && physics.cameraMode == CameraMode.CABIN
+            val truckStopped = abs(physics.speedMps) < 0.35f
+            val naserStandingOutside = currentScreen == GameScreen.MAIN_MENU ||
+                (inGameplay && truckStopped && (physics.naserOutOfCab || physics.cameraMode == CameraMode.INSPECTION))
+
             drawArticulatedTruck(
                 truck,
                 originX = physics.truckX,
@@ -368,7 +443,8 @@ class NaserGLRenderer(
                 showCargo = physics.hasCargo || currentScreen == GameScreen.MAIN_MENU ||
                     currentScreen == GameScreen.STORY ||
                     physics.phase == DrivePhase.LOADING,
-                skipCabGlass = inCabinView
+                skipCabGlass = inCabinView,
+                showDriverInCab = !inCabinView && !naserStandingOutside
             )
 
             if (inCabinView) {
@@ -390,12 +466,19 @@ class NaserGLRenderer(
                 val destX = RoadSpline.centerX(routeLengthMeters, physics.biomeSeed) - 5.2f
                 val destY = RoadSpline.elevationY(routeLengthMeters, physics.biomeSeed)
                 drawRahman(truck, destX, destY, routeLengthMeters, 165f)
+
+                // Draw animated roadside Police Officers & Tea-House Shopkeepers within camera view
+                for (b in world.bystanders) {
+                    if (abs(b.z - camZ) > 195f) continue
+                    if (b.isPolice) {
+                        drawPoliceOfficer(truck, b.x, b.y, b.z, b.yawDeg)
+                    } else {
+                        drawShopkeeper(truck, b.x, b.y, b.z, b.yawDeg)
+                    }
+                }
             }
 
-            val truckStopped = abs(physics.speedMps) < 0.35f
-            if (currentScreen == GameScreen.MAIN_MENU ||
-                (inGameplay && truckStopped && (physics.naserOutOfCab || physics.cameraMode == CameraMode.INSPECTION))
-            ) {
+            if (naserStandingOutside) {
                 val sideOffset = -2.85f
                 val along = if (physics.phase == DrivePhase.LOADING || physics.cameraMode == CameraMode.INSPECTION) -2.8f else 2.2f
                 val nx = physics.truckX + sideOffset * cos(tYawRad) + along * sin(tYawRad)
@@ -483,9 +566,19 @@ class NaserGLRenderer(
         }
     }
 
+    private fun oncomingFlashStrength(simTime: Float, idx: Int, dist: Float): Float {
+        if (dist < 2f || dist > 125f) return 0f
+        val cycle = (simTime + idx * 0.73f) % 1.65f
+        val doublePulse = (cycle in 0.0f..0.15f) || (cycle in 0.27f..0.42f)
+        val proximity = (1f - (dist / 128f)).coerceIn(0.28f, 1f)
+        return if (doublePulse) 1.75f * proximity else 0.42f * proximity
+    }
+
     private fun drawTexturedSigns(world: WorldAssets, fogRgb: Triple<Float, Float, Float>, fogDensity: Float) {
         if (world.signs.isEmpty()) return
 
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glUseProgram(texturedProgram)
         GLES20.glUniform3f(tCamPos, camX, camY, camZ)
         GLES20.glUniform3f(tFogCol, fogRgb.first, fogRgb.second, fogRgb.third)
@@ -528,6 +621,7 @@ class NaserGLRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         GLES20.glDisableVertexAttribArray(tPos)
         GLES20.glDisableVertexAttribArray(tUv)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawSkyDome(skyMesh: GpuMesh, biome: RouteBiome) {
@@ -569,7 +663,8 @@ class NaserGLRenderer(
         originX: Float, originY: Float, originZ: Float,
         yawDeg: Float, trYawDeg: Float,
         showCargo: Boolean,
-        skipCabGlass: Boolean = false
+        skipCabGlass: Boolean = false,
+        showDriverInCab: Boolean = false
     ) {
         val bounce = physics.suspBounceY
         val pitch = physics.bodyPitchDeg
@@ -581,6 +676,17 @@ class NaserGLRenderer(
             Math3D.rotateY(it, yawDeg)
             Math3D.rotateX(it, pitch)
             Math3D.rotateZ(it, roll)
+        }
+        if (showDriverInCab) {
+            drawMesh(truck.naserSeatedDriver) {
+                Math3D.setIdentity(it)
+                Math3D.translate(it, originX, originY + bounce, originZ)
+                Math3D.rotateY(it, yawDeg)
+                Math3D.rotateX(it, pitch)
+                Math3D.rotateZ(it, roll)
+                Math3D.translate(it, 0.55f, 1.54f, 1.82f)
+                Math3D.rotateY(it, physics.steerVisualDeg * 0.25f)
+            }
         }
         if (!skipCabGlass) {
             drawMesh(truck.cabGlass) {
@@ -651,127 +757,153 @@ class NaserGLRenderer(
         }
     }
 
+    private fun drawCharacterRig(
+        shadow: GpuMesh,
+        rig: CharacterRig,
+        x: Float, y: Float, z: Float,
+        yawDeg: Float,
+        bob: Float,
+        swayZ: Float,
+        rightArmX: Float,
+        rightArmZ: Float = 0f,
+        leftArmX: Float,
+        leftLegX: Float = 0f,
+        rightLegX: Float = 0f
+    ) {
+        drawMesh(shadow) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y, z)
+        }
+        drawMesh(rig.torsoHead) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.80f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            if (abs(swayZ) > 0.05f) Math3D.rotateZ(it, swayZ)
+        }
+        drawMesh(rig.rightArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.43f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.36f, 0f, 0f)
+            Math3D.rotateX(it, rightArmX)
+            if (abs(rightArmZ) > 0.05f) Math3D.rotateZ(it, rightArmZ)
+        }
+        drawMesh(rig.leftArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.43f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.36f, 0f, 0f)
+            Math3D.rotateX(it, leftArmX)
+        }
+        drawMesh(rig.leftLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.80f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.15f, 0f, 0f)
+            if (abs(leftLegX) > 0.05f) Math3D.rotateX(it, leftLegX)
+        }
+        drawMesh(rig.rightLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.80f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.15f, 0f, 0f)
+            if (abs(rightLegX) > 0.05f) Math3D.rotateX(it, rightLegX)
+        }
+    }
+
     private fun drawNaser(
         truck: TruckAssets,
         x: Float, y: Float, z: Float, yawDeg: Float,
         waving: Boolean
     ) {
-        val bob = sin(physics.naserWalkTime * 4.5f) * 0.04f
-        val armSwing = if (waving) sin(physics.naserWalkTime * 7.5f) * 28f - 140f else sin(physics.naserWalkTime * 3.0f) * 10f
-        val legSwing = sin(physics.naserWalkTime * 3.0f) * 4f
-
-        drawMesh(truck.naserTorsoHead) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.78f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.rotateZ(it, sin(physics.naserWalkTime * 2.2f) * 3f)
-        }
-        drawMesh(truck.naserRightArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.42f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.36f, 0f, 0f)
-            Math3D.rotateX(it, armSwing)
-        }
-        drawMesh(truck.naserLeftArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.42f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.36f, 0f, 0f)
-            Math3D.rotateX(it, -legSwing)
-        }
-        drawMesh(truck.naserLeftLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.78f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.15f, 0f, 0f)
-            Math3D.rotateX(it, legSwing)
-        }
-        drawMesh(truck.naserRightLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.78f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.15f, 0f, 0f)
-            Math3D.rotateX(it, -legSwing)
-        }
+        val bob = sin(physics.naserWalkTime * 4.2f) * 0.032f
+        val armSwing = if (waving) sin(physics.naserWalkTime * 7.2f) * 26f - 135f else sin(physics.naserWalkTime * 2.8f) * 8f
+        val legSwing = sin(physics.naserWalkTime * 2.8f) * 3f
+        drawCharacterRig(
+            shadow = truck.characterShadow,
+            rig = truck.naserRig,
+            x = x, y = y, z = z,
+            yawDeg = yawDeg,
+            bob = bob,
+            swayZ = sin(physics.naserWalkTime * 2.1f) * 2.6f,
+            rightArmX = armSwing,
+            rightArmZ = if (waving) 16f else 0f,
+            leftArmX = -legSwing,
+            leftLegX = legSwing,
+            rightLegX = -legSwing
+        )
     }
 
     private fun drawAkbar(
         truck: TruckAssets,
         x: Float, y: Float, z: Float, yawDeg: Float
     ) {
-        val bob = sin(physics.naserWalkTime * 3.8f + 1.2f) * 0.03f
-        val wrenchSwing = sin(physics.naserWalkTime * 5.2f) * 24f - 52f
-        drawMesh(truck.akbarTorsoHead) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-        }
-        drawMesh(truck.akbarRightArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.38f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.36f, 0f, 0f)
-            Math3D.rotateX(it, wrenchSwing)
-        }
-        drawMesh(truck.akbarLeftArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.38f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.36f, 0f, 0f)
-            Math3D.rotateX(it, 12f)
-        }
-        drawMesh(truck.akbarLeftLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.15f, 0f, 0f)
-        }
-        drawMesh(truck.akbarRightLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.15f, 0f, 0f)
-        }
+        val bob = sin(physics.naserWalkTime * 3.6f + 1.2f) * 0.028f
+        val wrenchSwing = sin(physics.naserWalkTime * 5.0f) * 22f - 54f
+        drawCharacterRig(
+            shadow = truck.characterShadow,
+            rig = truck.akbarRig,
+            x = x, y = y, z = z,
+            yawDeg = yawDeg,
+            bob = bob,
+            swayZ = sin(physics.naserWalkTime * 1.8f + 0.5f) * 1.8f,
+            rightArmX = wrenchSwing,
+            leftArmX = 12f
+        )
     }
 
     private fun drawRahman(
         truck: TruckAssets,
         x: Float, y: Float, z: Float, yawDeg: Float
     ) {
-        val bob = sin(physics.naserWalkTime * 3.4f + 0.6f) * 0.03f
-        val waveArm = sin(physics.naserWalkTime * 5.0f) * 20f - 115f
-        drawMesh(truck.rahmanTorsoHead) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-        }
-        drawMesh(truck.rahmanRightArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.38f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.35f, 0f, 0f)
-            Math3D.rotateX(it, -42f)
-        }
-        drawMesh(truck.rahmanLeftArm) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 1.38f + bob, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.35f, 0f, 0f)
-            Math3D.rotateX(it, waveArm)
-        }
-        drawMesh(truck.rahmanLeftLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, -0.15f, 0f, 0f)
-        }
-        drawMesh(truck.rahmanRightLeg) {
-            Math3D.setIdentity(it)
-            Math3D.translate(it, x, y + 0.74f, z)
-            Math3D.rotateY(it, yawDeg)
-            Math3D.translate(it, 0.15f, 0f, 0f)
-        }
+        val bob = sin(physics.naserWalkTime * 3.2f + 0.6f) * 0.026f
+        val waveArm = sin(physics.naserWalkTime * 4.8f) * 22f - 115f
+        drawCharacterRig(
+            shadow = truck.characterShadow,
+            rig = truck.rahmanRig,
+            x = x, y = y, z = z,
+            yawDeg = yawDeg,
+            bob = bob,
+            swayZ = sin(physics.naserWalkTime * 1.6f) * 1.5f,
+            rightArmX = -46f,
+            leftArmX = waveArm
+        )
+    }
+
+    private fun drawPoliceOfficer(
+        truck: TruckAssets,
+        x: Float, y: Float, z: Float, yawDeg: Float
+    ) {
+        val bob = sin(physics.naserWalkTime * 2.6f + z * 0.1f) * 0.018f
+        val paddleWave = sin(physics.naserWalkTime * 3.8f) * 14f - 78f
+        drawCharacterRig(
+            shadow = truck.characterShadow,
+            rig = truck.policeRig,
+            x = x, y = y, z = z,
+            yawDeg = yawDeg,
+            bob = bob,
+            swayZ = 0f,
+            rightArmX = paddleWave,
+            leftArmX = 8f
+        )
+    }
+
+    private fun drawShopkeeper(
+        truck: TruckAssets,
+        x: Float, y: Float, z: Float, yawDeg: Float
+    ) {
+        val bob = sin(physics.naserWalkTime * 3.0f + z * 0.2f) * 0.022f
+        val wave = sin(physics.naserWalkTime * 5.2f) * 20f - 122f
+        drawCharacterRig(
+            shadow = truck.characterShadow,
+            rig = truck.shopkeeperRig,
+            x = x, y = y, z = z,
+            yawDeg = yawDeg,
+            bob = bob,
+            swayZ = sin(physics.naserWalkTime * 2.0f) * 2.0f,
+            rightArmX = wave,
+            leftArmX = 6f
+        )
     }
 
     private fun drawParticles() {

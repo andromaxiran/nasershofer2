@@ -14,6 +14,14 @@ enum class NpcVehicleType {
     POLICE
 }
 
+data class BystanderPlacement(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val yawDeg: Float,
+    val isPolice: Boolean
+)
+
 class WorldAssets(
     val staticWorldMesh: GpuMesh,
     val npcMeshes: Map<NpcVehicleType, GpuMesh>,
@@ -22,8 +30,10 @@ class WorldAssets(
     val beaconRingMesh: GpuMesh,
     val skyDomeMesh: GpuMesh,
     val garageFloorMesh: GpuMesh,
+    val headlightGlowMesh: GpuMesh,
     val signs: List<WorldSignPlacement>,
-    val checkpoints: List<PoliceCheckpoint>
+    val checkpoints: List<PoliceCheckpoint>,
+    val bystanders: List<BystanderPlacement>
 ) {
     fun meshFor(type: NpcVehicleType): GpuMesh =
         npcMeshes[type] ?: npcMeshes.values.first()
@@ -36,6 +46,7 @@ class WorldAssets(
         beaconRingMesh.release()
         skyDomeMesh.release()
         garageFloorMesh.release()
+        headlightGlowMesh.release()
     }
 }
 
@@ -59,6 +70,12 @@ object WorldBuilder {
         val guardrailColor = 0xFFC6CCD4.toInt()
         val lineWhite = 0xFFF4F1E8.toInt()
         val lineYellow = 0xFFFFB830.toInt()
+        val curbColor = 0xFF474C57.toInt()
+        val signs = RoadSpline.signPlacementsForRoute(routeLength, seed)
+        val roadsideSignBoxes = signs.filter { it.width <= 6f }
+
+        fun nearRoadsideSign(px: Float, pz: Float): Boolean =
+            roadsideSignBoxes.any { abs(pz - it.z) < 9.5f && abs(px - it.x) < 5.5f }
 
         var z = zStart
         var segIdx = 0
@@ -136,6 +153,52 @@ object WorldBuilder {
             }
 
             val viaduct = RoadSpline.isOnViaduct(z)
+            if (viaduct) {
+                // Spline-following bridge deck girder & concrete side parapets (zero road protrusion!)
+                val deckSoffitColor = 0xFF8C7258.toInt()
+                val parapetColor = 0xFFD0C9BD.toInt()
+                val bW = hw + 2.45f
+                // Left & right vertical bridge girder side faces
+                m.quad(
+                    Vec3(x0 + bW, y0 - 0.14f, z), Vec3(x1 + bW, y1 - 0.14f, z1),
+                    Vec3(x1 + bW, y1 - 1.05f, z1), Vec3(x0 + bW, y0 - 1.05f, z),
+                    Math3D.colorToRgb(deckSoffitColor), roughness = 0.85f, detailType = 2f
+                )
+                m.quad(
+                    Vec3(x0 - bW, y0 - 1.05f, z), Vec3(x1 - bW, y1 - 1.05f, z1),
+                    Vec3(x1 - bW, y1 - 0.14f, z1), Vec3(x0 - bW, y0 - 0.14f, z),
+                    Math3D.colorToRgb(deckSoffitColor), roughness = 0.85f, detailType = 2f
+                )
+                // Raised concrete side parapet curbs along viaduct edges
+                for (side in listOf(-1f, 1f)) {
+                    val px0 = x0 + side * (RoadSpline.GUARDRAIL_OFFSET + 0.55f)
+                    val px1 = x1 + side * (RoadSpline.GUARDRAIL_OFFSET + 0.55f)
+                    m.quad(
+                        Vec3(px0, y0 - 0.05f, z), Vec3(px1, y1 - 0.05f, z1),
+                        Vec3(px1, y1 + 0.88f, z1), Vec3(px0, y0 + 0.88f, z),
+                        Math3D.colorToRgb(parapetColor), roughness = 0.72f
+                    )
+                }
+            } else {
+                // Crisp asphalt curb trim & roadside kilometer posts
+                for (side in listOf(-1f, 1f)) {
+                    val cx0 = x0 + side * (hw + 0.12f)
+                    val cx1 = x1 + side * (hw + 0.12f)
+                    m.quad(
+                        Vec3(cx0, y0 + 0.03f, z), Vec3(cx1, y1 + 0.03f, z1),
+                        Vec3(cx1 + side * 0.22f, y1 - 0.04f, z1), Vec3(cx0 + side * 0.22f, y0 - 0.04f, z),
+                        Math3D.colorToRgb(curbColor), roughness = 0.75f
+                    )
+                }
+                if (segIdx % 14 == 0) {
+                    val bx = x0 - (RoadSpline.GUARDRAIL_OFFSET + 1.05f)
+                    m.addBox(bx, y0 + 0.48f, z, 0.24f, 0.96f, 0.24f, 0xFFF4EFE8.toInt(), roughness = 0.5f)
+                    m.addBox(bx, y0 + 0.82f, z, 0.26f, 0.20f, 0.26f, 0xFFFF6D00.toInt(), emissive = 0.55f, detailType = 3f)
+                }
+            }
+
+            val valleyDrop0 = valleyDropAt(z)
+            val valleyDrop1 = valleyDropAt(z1)
             for (side in listOf(-1f, 1f)) {
                 val tCol = if (segIdx % 2 == 0) biome.terrainColor else biome.terrainAltColor
                 val innerX0 = x0 + side * sw
@@ -147,18 +210,17 @@ object WorldBuilder {
                 val farX0 = x0 + side * 140f
                 val farX1 = x1 + side * 140f
 
-                val valleyDrop = if (viaduct) -16f else 0f
-                val vergeY0 = y0 - 0.36f + valleyDrop * 0.4f
-                val vergeY1 = y1 - 0.36f + valleyDrop * 0.4f
-                val midY0 = y0 + valleyDrop + sin(z * 0.03f + side) * 2.6f
-                val midY1 = y1 + valleyDrop + sin(z1 * 0.03f + side) * 2.6f
+                val vergeY0 = y0 - 0.36f + valleyDrop0 * 0.52f
+                val vergeY1 = y1 - 0.36f + valleyDrop1 * 0.52f
+                val midY0 = y0 + valleyDrop0 + sin(z * 0.03f + side) * 2.6f
+                val midY1 = y1 + valleyDrop1 + sin(z1 * 0.03f + side) * 2.6f
                 val peakBoost = if (biome == RouteBiome.ZAGROS_PASS || biome == RouteBiome.CASPIAN_FOREST) 38f else 20f
                 val farY0 = midY0 + peakBoost + abs(sin(z * 0.017f + side * 1.4f)) * 30f
                 val farY1 = midY1 + peakBoost + abs(sin(z1 * 0.017f + side * 1.4f)) * 30f
 
                 if (side > 0) {
                     m.quad(
-                        Vec3(innerX0, y0 - 0.25f, z), Vec3(inner1X(innerX1), y1 - 0.25f, z1),
+                        Vec3(innerX0, y0 - 0.25f + valleyDrop0 * 0.12f, z), Vec3(inner1X(innerX1), y1 - 0.25f + valleyDrop1 * 0.12f, z1),
                         Vec3(vergeX1, vergeY1, z1), Vec3(vergeX0, vergeY0, z),
                         Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
                     )
@@ -175,7 +237,7 @@ object WorldBuilder {
                 } else {
                     m.quad(
                         Vec3(vergeX0, vergeY0, z), Vec3(vergeX1, vergeY1, z1),
-                        Vec3(innerX1, y1 - 0.25f, z1), Vec3(innerX0, y0 - 0.25f, z),
+                        Vec3(innerX1, y1 - 0.25f + valleyDrop1 * 0.12f, z1), Vec3(innerX0, y0 - 0.25f + valleyDrop0 * 0.12f, z),
                         Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
                     )
                     m.quad(
@@ -198,31 +260,31 @@ object WorldBuilder {
                     val gx = RoadSpline.centerX(gz, seed) + side * (sw + 1.1f + rng.nextFloat() * 3.5f)
                     val gy = RoadSpline.elevationY(gz, seed) - 0.20f
                     val grassCol = if (biome == RouteBiome.KAVIR_DESERT) 0xFF8C9654.toInt() else 0xFF3E7D44.toInt()
-                    if (!intrudesRoad(gx, gz, 0.9f, 0.9f, seed, RoadSpline.GUARDRAIL_OFFSET + 1.3f)) {
+                    if (!intrudesRoad(gx, gz, 0.9f, 0.9f, seed, RoadSpline.GUARDRAIL_OFFSET + 1.3f) && !nearRoadsideSign(gx, gz)) {
                         addGrassAndFlowers(m, gx, gy, gz, grassCol, rng)
                     }
                 }
             }
 
-            // Lush trees, rounded hills (تپه), mountain peaks (کوه), and canyon rocks — all road-clearance checked!
+            // Lush trees, rounded hills (تپه), mountain peaks (کوه), and canyon rocks — all road & sign clearance checked!
             if (segIdx % 3 == 0 && !viaduct && !RoadSpline.isInTunnel(z)) {
                 val side = if (rng.nextBoolean()) 1f else -1f
                 val dist = 13.0f + rng.nextFloat() * 19f
                 val tx = x0 + side * dist
                 val ty = y0 + (dist - sw) * 0.03f - 0.32f
-                if (!intrudesRoad(tx, z, 2.6f, 2.6f, seed)) {
+                if (!intrudesRoad(tx, z, 2.6f, 2.6f, seed) && !nearRoadsideSign(tx, z)) {
                     when (biome) {
                         RouteBiome.CASPIAN_FOREST -> {
                             addCypressOrPine(m, tx, ty, z, 1.05f + rng.nextFloat() * 0.95f, 0xFF235234.toInt())
                             val ox = x0 - side * (14f + rng.nextFloat() * 16f)
-                            if (!intrudesRoad(ox, z + 2f, 2.4f, 2.4f, seed)) {
+                            if (!intrudesRoad(ox, z + 2f, 2.4f, 2.4f, seed) && !nearRoadsideSign(ox, z + 2f)) {
                                 addCypressOrPine(m, ox, y0 - 0.28f, z + 2f, 1.25f, 0xFF2D6641.toInt())
                             }
                         }
                         RouteBiome.SHIRAZ_VILLAGE -> {
                             addCypressOrPine(m, tx, ty, z, 0.95f + rng.nextFloat() * 0.65f, 0xFF3E6E3B.toInt())
                             val ox = x0 - side * (15f + rng.nextFloat() * 12f)
-                            if (rng.nextFloat() < 0.45f && !intrudesRoad(ox, z + 1.5f, 2.6f, 2.6f, seed)) {
+                            if (rng.nextFloat() < 0.45f && !intrudesRoad(ox, z + 1.5f, 2.6f, 2.6f, seed) && !nearRoadsideSign(ox, z + 1.5f)) {
                                 addBroadLeafTree(m, ox, y0 - 0.28f, z + 1.5f, 1.0f, 0xFF4F8A42.toInt())
                             }
                         }
@@ -230,7 +292,7 @@ object WorldBuilder {
                             if (rng.nextFloat() < 0.35f) addDesertBoulder(m, tx, ty, z, 1.6f + rng.nextFloat() * 2.0f, 0xFFB07B4E.toInt())
                             else addDesertShrub(m, tx, ty, z, 0xFF7D8C50.toInt())
                             val ox = x0 - side * 15f
-                            if (rng.nextFloat() < 0.25f && !intrudesRoad(ox, z + 2f, 2.2f, 2.2f, seed)) {
+                            if (rng.nextFloat() < 0.25f && !intrudesRoad(ox, z + 2f, 2.2f, 2.2f, seed) && !nearRoadsideSign(ox, z + 2f)) {
                                 addCypressOrPine(m, ox, y0 - 0.28f, z + 2f, 0.85f, 0xFF4A6E44.toInt())
                             }
                         }
@@ -238,7 +300,7 @@ object WorldBuilder {
                             if (rng.nextFloat() < 0.55f) addCypressOrPine(m, tx, ty, z, 0.9f + rng.nextFloat() * 0.7f, 0xFF3D5C38.toInt())
                             else addBroadLeafTree(m, tx, ty, z, 0.95f, 0xFF547D44.toInt())
                             val ox = x0 - side * (16f + rng.nextFloat() * 14f)
-                            if (rng.nextFloat() < 0.35f && !intrudesRoad(ox, z, 3.0f, 3.0f, seed)) {
+                            if (rng.nextFloat() < 0.35f && !intrudesRoad(ox, z, 3.0f, 3.0f, seed) && !nearRoadsideSign(ox, z)) {
                                 addDesertBoulder(m, ox, y0 - 0.28f, z, 1.6f + rng.nextFloat() * 2.0f, 0xFF9C5D43.toInt())
                             }
                         }
@@ -267,7 +329,7 @@ object WorldBuilder {
                 }
             }
 
-            if (viaduct && segIdx % 4 == 0) {
+            if (z in 262f..338f && segIdx % 4 == 0) {
                 addViaductPier(m, x0, y0, z)
             }
 
@@ -283,15 +345,13 @@ object WorldBuilder {
         // === ICONIC LANDMARKS & ROADSIDE SHOPS ===
         addCargoTerminal(m, RoadSpline.centerX(20f, seed), RoadSpline.elevationY(20f, seed), 20f, isOrigin = true, seed = seed)
 
-        // Overhead highway sign gantry frames + roadside sign poles matching textured signs
-        val signs = RoadSpline.signPlacementsForRoute(routeLength, seed)
+        // Overhead highway sign gantry frames + roadside sign poles rotated identically to textured signs
         for (s in signs) {
             if (s.width > 6f) {
-                val gz = s.z + 0.45f
-                addHighwaySignGantry(m, RoadSpline.centerX(gz, seed), RoadSpline.elevationY(gz, seed), gz)
+                addHighwaySignGantry(m, s.x, RoadSpline.elevationY(s.z, seed), s.z, s.y, s.width, s.height, s.yawDeg)
             } else {
                 val groundY = RoadSpline.elevationY(s.z, seed)
-                addRoadsideSignStand(m, s.x, groundY, s.z, s.y - groundY, s.width, s.height)
+                addRoadsideSignStand(m, s.x, groundY, s.z, s.y - groundY, s.width, s.height, s.yawDeg)
             }
         }
 
@@ -302,6 +362,8 @@ object WorldBuilder {
             addIranianVillage(m, RoadSpline.centerX(vz, seed) + side, RoadSpline.elevationY(vz, seed) + 0.6f, vz, side > 0f, seed)
         }
 
+        val bystanders = mutableListOf<BystanderPlacement>()
+
         // Roadside Iranian Tea Houses & Traditional Stores cleanly outside guardrails
         var shopZ = 155f
         var shopIdx = 0
@@ -309,13 +371,24 @@ object WorldBuilder {
             if (!RoadSpline.isOnViaduct(shopZ) && !RoadSpline.isInTunnel(shopZ)) {
                 val sideDir = if (shopIdx % 2 == 0) -1f else 1f
                 val sx = safeOffsetFromRoad(shopZ, sideDir, 17.5f, 5.2f, 6.2f, seed)
+                val sy = RoadSpline.elevationY(shopZ, seed)
                 addRoadsideShop(
                     m,
                     sx,
-                    RoadSpline.elevationY(shopZ, seed),
+                    sy,
                     shopZ,
                     facingLeft = sideDir > 0f,
                     variant = shopIdx % 3
+                )
+                val dir = if (sideDir > 0f) -1f else 1f
+                bystanders.add(
+                    BystanderPlacement(
+                        x = sx - dir * 1.9f,
+                        y = sy - 0.10f,
+                        z = shopZ + 1.0f,
+                        yawDeg = if (sideDir > 0f) -95f else 95f,
+                        isPolice = false
+                    )
                 )
             }
             shopZ += 360f
@@ -332,7 +405,17 @@ object WorldBuilder {
         val checkpoints = RoadSpline.policeCheckpointsForRoute(routeLength)
         for (cp in checkpoints) {
             val px = safeOffsetFromRoad(cp.z, -1f, 15.2f, 4.2f, 6.5f, seed)
-            addPoliceCheckpointBooth(m, px, RoadSpline.elevationY(cp.z, seed), cp.z)
+            val py = RoadSpline.elevationY(cp.z, seed)
+            addPoliceCheckpointBooth(m, px, py, cp.z)
+            bystanders.add(
+                BystanderPlacement(
+                    x = px + 2.75f,
+                    y = py - 0.10f,
+                    z = cp.z + 1.4f,
+                    yawDeg = 105f,
+                    isPolice = true
+                )
+            )
         }
 
         if (routeLength > 520f) {
@@ -367,9 +450,20 @@ object WorldBuilder {
             beaconRingMesh = buildBeaconRing(),
             skyDomeMesh = buildSkyDome(),
             garageFloorMesh = buildGarageTurntable(),
+            headlightGlowMesh = buildHeadlightGlowMesh(),
             signs = signs,
-            checkpoints = checkpoints
+            checkpoints = checkpoints,
+            bystanders = bystanders
         )
+    }
+
+    private fun valleyDropAt(z: Float): Float {
+        if (z !in 232f..368f) return 0f
+        val inT = ((z - 232f) / 28f).coerceIn(0f, 1f)
+        val outT = ((368f - z) / 28f).coerceIn(0f, 1f)
+        val inS = inT * inT * (3f - 2f * inT)
+        val outS = outT * outT * (3f - 2f * outT)
+        return -16.5f * inS * outS
     }
 
     private fun intrudesRoad(
@@ -489,21 +583,34 @@ object WorldBuilder {
         }
     }
 
-    private fun addRoadsideSignStand(m: MeshBuilder, x: Float, groundY: Float, z: Float, relHeight: Float, w: Float, h: Float) {
+    private fun addRoadsideSignStand(
+        m: MeshBuilder,
+        x: Float,
+        groundY: Float,
+        z: Float,
+        relHeight: Float,
+        w: Float,
+        h: Float,
+        yawDeg: Float
+    ) {
         val steel = 0xFFC0C6CE.toInt()
+        val start = m.currentFloatCount()
         val postH = relHeight + h * 0.45f
-        m.addCylinder(x - w * 0.32f, groundY + postH * 0.5f, z + 0.08f, 0.09f, 0.09f, postH, 6, steel, 'Y', metallic = 0.7f)
-        m.addCylinder(x + w * 0.32f, groundY + postH * 0.5f, z + 0.08f, 0.09f, 0.09f, postH, 6, steel, 'Y', metallic = 0.7f)
-        m.addBeveledBox(x, groundY + relHeight, z + 0.08f, w + 0.14f, h + 0.14f, 0.10f, 0.03f, 0xFF2B313B.toInt(), metallic = 0.5f)
+        val backZ = z + 0.14f
+        m.addCylinder(x - w * 0.30f, groundY + postH * 0.5f, backZ, 0.08f, 0.08f, postH, 6, steel, 'Y', metallic = 0.7f)
+        m.addCylinder(x + w * 0.30f, groundY + postH * 0.5f, backZ, 0.08f, 0.08f, postH, 6, steel, 'Y', metallic = 0.7f)
+        m.addBeveledBox(x, groundY + relHeight, backZ, w + 0.14f, h + 0.14f, 0.10f, 0.03f, 0xFF2B313B.toInt(), metallic = 0.5f)
+        m.rotateRangeY(start, x, z, yawDeg)
     }
 
     private fun addViaductPier(m: MeshBuilder, cx: Float, deckY: Float, z: Float) {
         val stone = 0xFFB08D6A.toInt()
         val stoneDark = 0xFF8C6B4E.toInt()
-        m.addBox(cx - 5.2f, deckY - 12f, z, 2.6f, 24f, 3.2f, stone, roughness = 0.88f, detailType = 2f)
-        m.addBox(cx + 5.2f, deckY - 12f, z, 2.6f, 24f, 3.2f, stone, roughness = 0.88f, detailType = 2f)
-        m.addBox(cx, deckY - 1.1f, z, 15.8f, 1.8f, 24.5f, stoneDark, roughness = 0.86f, detailType = 2f)
-        m.addBox(cx, deckY - 4.2f, z, 9.0f, 1.2f, 2.6f, stone, roughness = 0.86f)
+        // Sculpted twin piers + compact cap beam strictly below the asphalt deck (top at deckY - 1.0m)
+        m.addBox(cx - 5.4f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
+        m.addBox(cx + 5.4f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
+        m.addBox(cx, deckY - 1.60f, z, 15.2f, 1.2f, 3.2f, stoneDark, roughness = 0.86f, detailType = 2f)
+        m.addBox(cx, deckY - 4.4f, z, 9.2f, 1.1f, 2.4f, stone, roughness = 0.86f)
     }
 
     private fun addHighwayLampPost(m: MeshBuilder, x: Float, y: Float, z: Float, armDir: Float) {
@@ -512,13 +619,25 @@ object WorldBuilder {
         m.addBox(x + armDir * 2.5f, y + 8.18f, z, 0.65f, 0.14f, 0.36f, 0xFFFFE4A3.toInt(), emissive = 1.25f, detailType = 3f)
     }
 
-    private fun addHighwaySignGantry(m: MeshBuilder, cx: Float, cy: Float, z: Float) {
+    private fun addHighwaySignGantry(
+        m: MeshBuilder,
+        cx: Float,
+        groundY: Float,
+        z: Float,
+        signY: Float,
+        w: Float,
+        h: Float,
+        yawDeg: Float
+    ) {
         val steel = 0xFFC0C6CE.toInt()
         val signGreen = 0xFF0E6B47.toInt()
-        m.addCylinder(cx - 9.8f, cy + 4.6f, z, 0.28f, 0.24f, 9.2f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
-        m.addCylinder(cx + 9.8f, cy + 4.6f, z, 0.28f, 0.24f, 9.2f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
-        m.addBox(cx, cy + 8.4f, z, 20.4f, 0.42f, 0.42f, steel, metallic = 0.8f, roughness = 0.35f)
-        m.addBeveledBox(cx, cy + 8.3f, z - 0.30f, 8.6f, 3.15f, 0.18f, 0.05f, signGreen, roughness = 0.42f)
+        val start = m.currentFloatCount()
+        val frameZ = z + 0.18f
+        m.addCylinder(cx - 9.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
+        m.addCylinder(cx + 9.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
+        m.addBox(cx, signY + 0.15f, frameZ + 0.12f, 20.4f, 0.42f, 0.42f, steel, metallic = 0.8f, roughness = 0.35f)
+        m.addBeveledBox(cx, signY, frameZ, w + 0.22f, h + 0.18f, 0.16f, 0.05f, signGreen, roughness = 0.42f)
+        m.rotateRangeY(start, cx, z, yawDeg)
     }
 
     private fun addIranianVillage(m: MeshBuilder, vx: Float, vy: Float, vz: Float, onRight: Boolean, seed: Float) {
@@ -809,6 +928,21 @@ object WorldBuilder {
             m.addCylinder(-9.8f, 0.35f + i * 0.55f, -7.8f, 0.85f, 0.85f, 0.50f, 14, 0xFF1E1F26.toInt(), 'Y', roughness = 0.88f)
         }
         m.addBeveledBox(9.2f, 1.05f, -7.5f, 2.2f, 2.1f, 1.1f, 0.08f, 0xFFB8293D.toInt(), metallic = 0.5f, roughness = 0.35f)
+        return m.uploadToGpu()
+    }
+
+    /**
+     * Additive-friendly dual xenon headlight flare + forward volumetric light cones
+     * used for flashing oncoming cars and player high-beam glow.
+     */
+    private fun buildHeadlightGlowMesh(): GpuMesh {
+        val m = MeshBuilder()
+        val warmBeam = 0xFF6E5C38.toInt()
+        val brightLens = 0xFFFFF8DC.toInt()
+        for (side in listOf(-0.62f, 0.62f)) {
+            m.addSphere(side, 0f, 0.04f, 0.30f, 0.24f, 0.16f, 6, 8, brightLens, emissive = 1.70f, detailType = 3f)
+            m.addCylinder(side, -0.10f, 3.10f, 0.14f, 1.38f, 6.0f, 8, warmBeam, 'Z', emissive = 0.78f, detailType = 3f, capEnds = false)
+        }
         return m.uploadToGpu()
     }
 }

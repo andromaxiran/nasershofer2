@@ -81,17 +81,18 @@ object RoadSpline {
     fun elevationY(z: Float, biomeSeed: Float = 1f): Float {
         val s = z * 0.0052f
         val baseHill = (sin(s - 0.5f + biomeSeed * 0.4f) + 1f) * 3.8f
-        val viaductDip = if (z in 240f..360f) {
-            // Flat elevated viaduct stretch!
+        if (z in 240f..360f) {
+            // Smooth S-curve transition onto and off the elevated viaduct deck
             val flatY = 9.5f
-            val blend = when {
-                z < 260f -> (z - 240f) / 20f
-                z > 340f -> (360f - z) / 20f
+            val rawBlend = when {
+                z < 264f -> (z - 240f) / 24f
+                z > 336f -> (360f - z) / 24f
                 else -> 1f
-            }
-            return lerpSimple(baseHill, flatY, blend)
-        } else 0f
-        return baseHill + viaductDip
+            }.coerceIn(0f, 1f)
+            val smooth = rawBlend * rawBlend * (3f - 2f * rawBlend)
+            return lerpSimple(baseHill, flatY, smooth)
+        }
+        return baseHill
     }
 
     private fun lerpSimple(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
@@ -108,7 +109,7 @@ object RoadSpline {
         return Math.toDegrees(atan2(t.x.toDouble(), t.z.toDouble())).toFloat()
     }
 
-    fun isOnViaduct(z: Float): Boolean = z in 248f..352f
+    fun isOnViaduct(z: Float): Boolean = z in 246f..354f
     fun isInTunnel(z: Float): Boolean = z in 455f..510f
 
     fun distanceToRoad(x: Float, z: Float, biomeSeed: Float = 1f): Float =
@@ -179,7 +180,7 @@ object RoadSpline {
                 val yaw = yawDeg(gz, biomeSeed)
                 signs.add(
                     WorldSignPlacement(
-                        z = gz - 0.45f,
+                        z = gz,
                         x = gx,
                         y = gy + 8.3f,
                         width = 8.4f,
@@ -191,40 +192,40 @@ object RoadSpline {
             }
         }
 
-        // Roadside speed & caution signs on the right shoulder (-X)
+        // Roadside speed & caution signs on the right shoulder (-X), slightly angled toward traffic
         val roadsideZs = listOf(95f, 310f, 640f, 960f, 1320f, 1740f, 2240f, 2720f)
         roadsideZs.forEachIndexed { idx, rz ->
             if (rz < routeLength - 120f && !isOnViaduct(rz) && !isInTunnel(rz)) {
-                val rx = centerX(rz, biomeSeed) - 10.3f
-                val ry = elevationY(rz, biomeSeed) + 2.85f
+                val rx = centerX(rz, biomeSeed) - 10.2f
+                val ry = elevationY(rz, biomeSeed) + 3.05f
                 val kind = if (idx % 2 == 0) SignKind.SLOW_DOWN_CURVE else SignKind.SPEED_LIMIT_75
                 signs.add(
                     WorldSignPlacement(
                         z = rz,
                         x = rx,
                         y = ry,
-                        width = 3.2f,
-                        height = 1.6f,
+                        width = 3.5f,
+                        height = 1.75f,
                         kind = kind,
-                        yawDeg = yawDeg(rz, biomeSeed)
+                        yawDeg = yawDeg(rz, biomeSeed) - 8f
                     )
                 )
             }
         }
 
-        // Fuel ahead signs 70m before each fuel station
+        // Fuel ahead signs 75m before each fuel station
         for (fz in fuelStationsForRoute(routeLength)) {
             val sz = fz - 75f
             if (sz > 60f) {
                 signs.add(
                     WorldSignPlacement(
                         z = sz,
-                        x = centerX(sz, biomeSeed) - 10.3f,
-                        y = elevationY(sz, biomeSeed) + 2.85f,
-                        width = 3.4f,
-                        height = 1.7f,
+                        x = centerX(sz, biomeSeed) - 10.2f,
+                        y = elevationY(sz, biomeSeed) + 3.05f,
+                        width = 3.6f,
+                        height = 1.8f,
                         kind = SignKind.FUEL_AHEAD,
-                        yawDeg = yawDeg(sz, biomeSeed)
+                        yawDeg = yawDeg(sz, biomeSeed) - 8f
                     )
                 )
             }
@@ -237,12 +238,12 @@ object RoadSpline {
                 signs.add(
                     WorldSignPlacement(
                         z = sz,
-                        x = centerX(sz, biomeSeed) - 10.3f,
-                        y = elevationY(sz, biomeSeed) + 2.95f,
-                        width = 3.5f,
-                        height = 1.75f,
+                        x = centerX(sz, biomeSeed) - 10.2f,
+                        y = elevationY(sz, biomeSeed) + 3.10f,
+                        width = 3.6f,
+                        height = 1.8f,
                         kind = SignKind.POLICE_RADAR,
-                        yawDeg = yawDeg(sz, biomeSeed)
+                        yawDeg = yawDeg(sz, biomeSeed) - 8f
                     )
                 )
             }
