@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -402,132 +403,149 @@ fun GameplayScreen(
 
             // Main Pedals + Steering Controls (explicit LTR so steering stays on left thumb and pedals on right thumb!)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    // Steering Side
-                    if (state.progress.steeringWheelMode) {
-                        Box(
-                            modifier = Modifier
-                                .size(124.dp)
-                                .clip(CircleShape)
-                                .background(NightPlum.copy(alpha = 0.85f))
-                                .border(4.dp, SaffronAmber, CircleShape)
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        var totalDrag = 0f
-                                        drag(down.id) { change ->
-                                            change.consume()
-                                            totalDrag += change.position.x - change.previousPosition.x
-                                            val norm = (totalDrag / 110f).coerceIn(-1f, 1f)
-                                            wheelAngle = norm * 65f
-                                            physics.steerInput = -norm
-                                        }
-                                        wheelAngle = 0f
-                                        physics.steerInput = 0f
-                                    }
-                                }
-                                .testTag("steering_wheel"),
-                            contentAlignment = Alignment.Center
-                        ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompactPortrait = maxWidth < 450.dp
+                    val steerBtnSize = if (isCompactPortrait) 58.dp else 76.dp
+                    val steerGap = if (isCompactPortrait) 6.dp else 10.dp
+                    val wheelOuterSize = if (isCompactPortrait) 102.dp else 124.dp
+                    val wheelInnerSize = if (isCompactPortrait) 74.dp else 92.dp
+                    val wheelBarWidth = if (isCompactPortrait) 60.dp else 76.dp
+                    val brakeWidth = if (isCompactPortrait) 54.dp else 66.dp
+                    val brakeHeight = if (isCompactPortrait) 74.dp else 82.dp
+                    val gasWidth = if (isCompactPortrait) 62.dp else 74.dp
+                    val gasHeight = if (isCompactPortrait) 96.dp else 106.dp
+                    val pedalGap = if (isCompactPortrait) 6.dp else 10.dp
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        // Steering Side
+                        if (state.progress.steeringWheelMode) {
                             Box(
                                 modifier = Modifier
-                                    .size(92.dp)
-                                    .rotate(wheelAngle)
-                                    .border(8.dp, WarmIvory.copy(alpha = 0.85f), CircleShape),
+                                    .size(wheelOuterSize)
+                                    .clip(CircleShape)
+                                    .background(NightPlum.copy(alpha = 0.85f))
+                                    .border(4.dp, SaffronAmber, CircleShape)
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            var totalDrag = 0f
+                                            drag(down.id) { change ->
+                                                change.consume()
+                                                totalDrag += change.position.x - change.previousPosition.x
+                                                val norm = (totalDrag / 100f).coerceIn(-1f, 1f)
+                                                wheelAngle = norm * 65f
+                                                physics.steerInput = -norm
+                                            }
+                                            wheelAngle = 0f
+                                            physics.steerInput = 0f
+                                        }
+                                    }
+                                    .testTag("steering_wheel"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .width(76.dp)
-                                        .height(10.dp)
-                                        .background(SaffronGold, RoundedCornerShape(4.dp))
-                                )
-                            }
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DriveHoldButton(
-                                label = "چپ",
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                activeColor = PersianTurquoise,
-                                onHoldChanged = { pressed ->
-                                    leftPressed = pressed
-                                    physics.steerInput = when {
-                                        leftPressed && !rightPressed -> 1f
-                                        rightPressed && !leftPressed -> -1f
-                                        else -> 0f
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .testTag("steer_left_button")
-                            )
-                            DriveHoldButton(
-                                label = "راست",
-                                icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                                activeColor = PersianTurquoise,
-                                onHoldChanged = { pressed ->
-                                    rightPressed = pressed
-                                    physics.steerInput = when {
-                                        leftPressed && !rightPressed -> 1f
-                                        rightPressed && !leftPressed -> -1f
-                                        else -> 0f
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .testTag("steer_right_button")
-                            )
-                        }
-                    }
-
-                    // Gear D / N / R stacked mini selector
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        GearMode.entries.forEach { gm ->
-                            val active = hud.gearMode == gm
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (active) SaffronAmber else NightPlum.copy(alpha = 0.82f),
-                                onClick = { onSetGearMode(gm) },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("gear_${gm.label.lowercase()}")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = gm.label,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (active) ObsidianAsphalt else WarmIvory
+                                        .size(wheelInnerSize)
+                                        .rotate(wheelAngle)
+                                        .border(7.dp, WarmIvory.copy(alpha = 0.85f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(wheelBarWidth)
+                                            .height(9.dp)
+                                            .background(SaffronGold, RoundedCornerShape(4.dp))
                                     )
                                 }
                             }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(steerGap)) {
+                                DriveHoldButton(
+                                    label = "چپ",
+                                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    activeColor = PersianTurquoise,
+                                    onHoldChanged = { pressed ->
+                                        leftPressed = pressed
+                                        physics.steerInput = when {
+                                            leftPressed && !rightPressed -> 1f
+                                            rightPressed && !leftPressed -> -1f
+                                            else -> 0f
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(steerBtnSize)
+                                        .testTag("steer_left_button")
+                                )
+                                DriveHoldButton(
+                                    label = "راست",
+                                    icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    activeColor = PersianTurquoise,
+                                    onHoldChanged = { pressed ->
+                                        rightPressed = pressed
+                                        physics.steerInput = when {
+                                            leftPressed && !rightPressed -> 1f
+                                            rightPressed && !leftPressed -> -1f
+                                            else -> 0f
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(steerBtnSize)
+                                        .testTag("steer_right_button")
+                                )
+                            }
                         }
-                    }
 
-                    // Brake + Gas Pedals
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-                        PedalHoldButton(
-                            label = "ترمز",
-                            baseColor = CrimsonWarn,
-                            onHoldChanged = { physics.brakePressed = it },
-                            modifier = Modifier
-                                .width(66.dp)
-                                .height(82.dp)
-                                .testTag("brake_pedal")
-                        )
-                        PedalHoldButton(
-                            label = "گاز",
-                            baseColor = EmeraldOk,
-                            onHoldChanged = { physics.gasPressed = it },
-                            modifier = Modifier
-                                .width(74.dp)
-                                .height(106.dp)
-                                .testTag("gas_pedal")
-                        )
+                        // Gear D / N / R stacked mini selector
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            GearMode.entries.forEach { gm ->
+                                val active = hud.gearMode == gm
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) SaffronAmber else NightPlum.copy(alpha = 0.82f),
+                                    onClick = { onSetGearMode(gm) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("gear_${gm.label.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = gm.label,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (active) ObsidianAsphalt else WarmIvory
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Brake + Gas Pedals
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(pedalGap),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            PedalHoldButton(
+                                label = "ترمز",
+                                baseColor = CrimsonWarn,
+                                onHoldChanged = { physics.brakePressed = it },
+                                modifier = Modifier
+                                    .width(brakeWidth)
+                                    .height(brakeHeight)
+                                    .testTag("brake_pedal")
+                            )
+                            PedalHoldButton(
+                                label = "گاز",
+                                baseColor = EmeraldOk,
+                                onHoldChanged = { physics.gasPressed = it },
+                                modifier = Modifier
+                                    .width(gasWidth)
+                                    .height(gasHeight)
+                                    .testTag("gas_pedal")
+                            )
+                        }
                     }
                 }
             }

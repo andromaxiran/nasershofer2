@@ -25,6 +25,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.Button
@@ -67,7 +69,8 @@ fun MainMenuScreen(
     onQuickDrive: () -> Unit,
     onOpenMarketplace: () -> Unit,
     onOpenGarage: () -> Unit,
-    onToggleSound: () -> Unit
+    onToggleSound: () -> Unit,
+    onToggleMusic: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -101,20 +104,38 @@ fun MainMenuScreen(
             ) {
                 BalanceChip(moneyTomans = state.progress.moneyTomans)
 
-                Surface(
-                    shape = CircleShape,
-                    color = NightPlum.copy(alpha = 0.85f),
-                    modifier = Modifier.border(1.dp, SaffronGold.copy(alpha = 0.45f), CircleShape)
-                ) {
-                    IconButton(
-                        onClick = onToggleSound,
-                        modifier = Modifier.testTag("menu_sound_toggle")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = NightPlum.copy(alpha = 0.85f),
+                        modifier = Modifier.border(1.dp, PersianTurquoise.copy(alpha = 0.45f), CircleShape)
                     ) {
-                        Icon(
-                            imageVector = if (state.progress.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = stringResource(R.string.cd_sound_toggle),
-                            tint = if (state.progress.soundEnabled) SaffronGold else SandMuted
-                        )
+                        IconButton(
+                            onClick = onToggleMusic,
+                            modifier = Modifier.testTag("menu_music_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (state.progress.musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
+                                contentDescription = stringResource(R.string.cd_music_toggle),
+                                tint = if (state.progress.musicEnabled) TurquoiseGlow else SandMuted
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = NightPlum.copy(alpha = 0.85f),
+                        modifier = Modifier.border(1.dp, SaffronGold.copy(alpha = 0.45f), CircleShape)
+                    ) {
+                        IconButton(
+                            onClick = onToggleSound,
+                            modifier = Modifier.testTag("menu_sound_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (state.progress.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                                contentDescription = stringResource(R.string.cd_sound_toggle),
+                                tint = if (state.progress.soundEnabled) SaffronGold else SandMuted
+                            )
+                        }
                     }
                 }
             }

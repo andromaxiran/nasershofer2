@@ -166,6 +166,7 @@ data class NaserDialogue(
     val mood: NaserMood,
     val speakerNameFa: String = "ناصر شوفر",
     val isMechanic: Boolean = false,
+    val isRahman: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -180,6 +181,7 @@ data class PlayerProgress(
     val suspensionLevel: Int = 1,
     val fuelLevel: Int = 1,
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
     val steeringWheelMode: Boolean = false
 ) {
     val level: Int get() = (xp / 250) + 1

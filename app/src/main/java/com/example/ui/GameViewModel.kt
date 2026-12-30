@@ -63,6 +63,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyProgress(progress: PlayerProgress) {
         soundEngine.enabled = progress.soundEnabled
+        soundEngine.musicEnabled = progress.musicEnabled
+        soundEngine.syncMusicPlayback()
         renderer.playerProgress = progress
         renderer.currentLiveryId = progress.activeLiveryId
         _uiState.update { it.copy(progress = progress) }
@@ -89,6 +91,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         if (physics.lastBumpEvent) {
             soundEngine.playImpact()
+            soundEngine.playNaserBreakdown()
             showDialogue(GameCatalog.bumpLines.random(), NaserMood.WORRIED)
         }
         if (physics.lastPotholeEvent) {
@@ -104,7 +107,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             showDialogue(GameCatalog.fuelLines.random(), NaserMood.HAPPY)
         }
         if (physics.lastHighSpeedEvent) {
+            soundEngine.playNaserHighSpeed()
             showDialogue(GameCatalog.speedLines.random(), NaserMood.LAUGHING)
+        }
+        if (physics.lastLowFuelEvent) {
+            soundEngine.playNaserLowFuel()
+            showDialogue(GameCatalog.lowFuelLines.random(), NaserMood.WORRIED)
+        }
+        if (physics.lastHardBrakeEvent) {
+            soundEngine.playNaserBrake()
+            showDialogue(GameCatalog.brakeLines.random(), NaserMood.WORRIED)
+        }
+        if (physics.lastTunnelNightEvent) {
+            soundEngine.playNaserNight()
+            showDialogue(GameCatalog.nightLines.random(), NaserMood.HAPPY)
         }
 
         // Phase transition cues
@@ -190,7 +206,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mood: NaserMood,
         speak: Boolean = false,
         speakerNameFa: String = "ناصر شوفر",
-        isMechanic: Boolean = false
+        isMechanic: Boolean = false,
+        isRahman: Boolean = false
     ) {
         dialogueClearAtMs = System.currentTimeMillis() + 5200L
         _uiState.update {
@@ -199,7 +216,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     textFa = textFa,
                     mood = mood,
                     speakerNameFa = speakerNameFa,
-                    isMechanic = isMechanic
+                    isMechanic = isMechanic,
+                    isRahman = isRahman
                 )
             )
         }
@@ -258,10 +276,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         renderer.currentBiome = contract.biome
         renderer.currentCargoType = contract.cargoType
         renderer.routeLengthMeters = contract.routeLengthMeters
-        renderer.currentScreen = GameScreen.GAMEPLAY
 
         physics.isPaused = false
         physics.startContract(contract)
+        renderer.currentScreen = GameScreen.GAMEPLAY
 
         _uiState.update {
             it.copy(
@@ -314,6 +332,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (updated.soundEnabled) soundEngine.playUiClick(high = true)
     }
 
+    fun toggleMusic() {
+        val updated = _uiState.value.progress.copy(musicEnabled = !_uiState.value.progress.musicEnabled)
+        persist(updated)
+        if (updated.soundEnabled) soundEngine.playUiClick(high = true)
+    }
+
+    fun setAppForeground(foreground: Boolean) {
+        soundEngine.appForeground = foreground
+        if (!foreground) {
+            soundEngine.stopVoice()
+            soundEngine.engineActive = false
+        }
+        soundEngine.syncMusicPlayback()
+    }
+
     fun toggleSteeringMode() {
         soundEngine.playUiClick()
         val updated = _uiState.value.progress.copy(steeringWheelMode = !_uiState.value.progress.steeringWheelMode)
@@ -323,6 +356,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleHeadlights() {
         soundEngine.playUiClick()
         physics.headlightsOn = !physics.headlightsOn
+        if (physics.headlightsOn && !soundEngine.isVoicePlaying) {
+            soundEngine.playNaserNight()
+            showDialogue(GameCatalog.nightLines.random(), NaserMood.HAPPY)
+        }
         _uiState.update { it.copy(hud = it.hud.copy(headlightsOn = physics.headlightsOn)) }
     }
 
@@ -350,12 +387,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.playCargoClang()
             physics.triggerStartLoading()
             physics.cameraMode = CameraMode.INSPECTION
-            showDialogue(GameCatalog.pickupLines.random(), NaserMood.PROUD, speak = true)
+            showDialogue(
+                textFa = GameCatalog.rahmanLines.random(),
+                mood = NaserMood.HAPPY,
+                speakerNameFa = "رحمان (مسئول بار)",
+                isRahman = true
+            )
+            soundEngine.playRahman()
         } else if (physics.isInDeliveryZone()) {
             soundEngine.playCargoClang()
             physics.triggerStartUnloading()
             physics.cameraMode = CameraMode.INSPECTION
-            showDialogue("رسیدیم! الان بارو مثل دسته گل تحویل می‌دم!", NaserMood.PROUD)
+            showDialogue(
+                textFa = "بار سالم رسید! دستت طلا ناصر جان، الان برگه‌ی تحویل رو امضا می‌کنم!",
+                mood = NaserMood.PROUD,
+                speakerNameFa = "رحمان (انبار مقصد)",
+                isRahman = true
+            )
+            soundEngine.playRahman()
         }
     }
 

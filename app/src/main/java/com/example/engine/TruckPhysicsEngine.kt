@@ -77,7 +77,7 @@ class TruckPhysicsEngine {
     var activeBiome: RouteBiome = RouteBiome.ZAGROS_PASS
 
     // Animation state for Naser outside the truck
-    var naserOutOfCab = false
+    @Volatile var naserOutOfCab = false
     var naserWalkTime = 0f
     var naserWaving = false
 
@@ -86,11 +86,17 @@ class TruckPhysicsEngine {
     private var potholeCooldown = 0f
     private var potholeJoltTimer = 0f
     private var refuelNotified = false
+    private var lowFuelNotified = false
+    private var brakeVoiceCooldown = 0f
+    private var tunnelNightNotified = false
     var lastBumpEvent = false
     var lastPotholeEvent = false
     var lastGearShiftEvent = false
     var lastRefuelEvent = false
     var lastHighSpeedEvent = false
+    var lastLowFuelEvent = false
+    var lastHardBrakeEvent = false
+    var lastTunnelNightEvent = false
     private var highSpeedNotified = false
 
     val npcVehicles = mutableListOf<NpcVehicleState>()
@@ -105,7 +111,7 @@ class TruckPhysicsEngine {
         activeBiome = biome
         val z = 195f
         truckZ = z
-        truckX = RoadSpline.centerX(z, biomeSeed) + 2.4f
+        truckX = RoadSpline.centerX(z, biomeSeed) - 2.6f
         truckY = RoadSpline.elevationY(z, biomeSeed)
         truckYawDeg = RoadSpline.yawDeg(z, biomeSeed)
         trailerYawDeg = truckYawDeg
@@ -121,7 +127,7 @@ class TruckPhysicsEngine {
         activeBiome = contract.biome
         val startZ = 2f
         truckZ = startZ
-        truckX = RoadSpline.centerX(startZ, biomeSeed) + 2.8f
+        truckX = RoadSpline.centerX(startZ, biomeSeed) - 2.8f
         truckY = RoadSpline.elevationY(startZ, biomeSeed)
         truckYawDeg = RoadSpline.yawDeg(startZ, biomeSeed)
         trailerYawDeg = truckYawDeg
@@ -138,6 +144,9 @@ class TruckPhysicsEngine {
         naserOutOfCab = false
         naserWaving = false
         refuelNotified = false
+        lowFuelNotified = false
+        brakeVoiceCooldown = 0f
+        tunnelNightNotified = false
         highSpeedNotified = false
         bodyPitchDeg = 0f
         bodyRollDeg = 0f
@@ -153,10 +162,11 @@ class TruckPhysicsEngine {
         for (i in 0 until count) {
             val z = 70f + i * ((routeLen + 40f) / count)
             val oncoming = i % 2 == 0
+            // Iranian right-hand traffic: screen RIGHT is -X (going +Z), screen LEFT is +X (oncoming -Z)
             npcVehicles.add(
                 NpcVehicleState(
                     z = z,
-                    laneOffset = if (oncoming) -3.4f else 3.4f,
+                    laneOffset = if (oncoming) 3.4f else -3.4f,
                     speed = if (oncoming) -12.5f else 9.0f,
                     isTruck = i % 3 == 0
                 )
@@ -197,10 +207,14 @@ class TruckPhysicsEngine {
         lastGearShiftEvent = false
         lastRefuelEvent = false
         lastHighSpeedEvent = false
+        lastLowFuelEvent = false
+        lastHardBrakeEvent = false
+        lastTunnelNightEvent = false
 
         if (bumpCooldown > 0f) bumpCooldown -= dt
         if (potholeCooldown > 0f) potholeCooldown -= dt
         if (potholeJoltTimer > 0f) potholeJoltTimer = (potholeJoltTimer - dt).coerceAtLeast(0f)
+        if (brakeVoiceCooldown > 0f) brakeVoiceCooldown -= dt
 
         // Update ambient particles
         for (p in particles) {
@@ -246,6 +260,9 @@ class TruckPhysicsEngine {
         }
 
         elapsedSec += dt
+        if (abs(speedMps) > 0.35f) {
+            naserOutOfCab = false
+        }
 
         val contract = activeContract ?: return
         val weightFactor = if (hasCargo) (1f + contract.weightTons / 90f) else 1f
@@ -407,6 +424,20 @@ class TruckPhysicsEngine {
         if (kmh > 84f && !highSpeedNotified) {
             highSpeedNotified = true
             lastHighSpeedEvent = true
+        }
+        if (brakePressed && speedMps > 14.5f && brakeVoiceCooldown <= 0f) {
+            brakeVoiceCooldown = 14f
+            lastHardBrakeEvent = true
+        }
+        if (fuelPct < 0.24f && !lowFuelNotified) {
+            lowFuelNotified = true
+            lastLowFuelEvent = true
+        } else if (fuelPct > 0.42f) {
+            lowFuelNotified = false
+        }
+        if (!tunnelNightNotified && RoadSpline.isInTunnel(truckZ)) {
+            tunnelNightNotified = true
+            lastTunnelNightEvent = true
         }
 
         // Roadside fuel station auto-refuel zone

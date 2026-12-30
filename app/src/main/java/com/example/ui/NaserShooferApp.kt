@@ -3,8 +3,12 @@ package com.example.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.GameScreen
@@ -22,6 +26,19 @@ fun NaserShooferApp(
     viewModel: GameViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.setAppForeground(true)
+                Lifecycle.Event.ON_PAUSE -> viewModel.setAppForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Persistent live 3D OpenGL ES world shared seamlessly across Main Menu, Garage & Gameplay!
@@ -36,7 +53,8 @@ fun NaserShooferApp(
                 onQuickDrive = viewModel::quickDrive,
                 onOpenMarketplace = { viewModel.navigateTo(GameScreen.MARKETPLACE) },
                 onOpenGarage = { viewModel.navigateTo(GameScreen.GARAGE) },
-                onToggleSound = viewModel::toggleSound
+                onToggleSound = viewModel::toggleSound,
+                onToggleMusic = viewModel::toggleMusic
             )
 
             GameScreen.MARKETPLACE -> MarketplaceScreen(
@@ -70,6 +88,8 @@ fun NaserShooferApp(
                 )
                 if (state.isPaused) {
                     PauseOverlay(
+                        musicEnabled = state.progress.musicEnabled,
+                        onToggleMusic = viewModel::toggleMusic,
                         onResume = viewModel::togglePause,
                         onRetry = viewModel::retryContract,
                         onExitToMenu = { viewModel.navigateTo(GameScreen.MAIN_MENU) }

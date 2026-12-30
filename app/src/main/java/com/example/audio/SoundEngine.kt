@@ -69,6 +69,14 @@ class SoundEngine(private val context: Context) {
     private val voiceLock = Any()
     private var voiceToken = 0L
 
+    private var bgmPlayer: MediaPlayer? = null
+    private val bgmLock = Any()
+    private var bgmToken = 0L
+
+    private val bgmPool = NonRepeatingClipPool(
+        listOf(R.raw.bgm_1, R.raw.bgm_2, R.raw.bgm_3, R.raw.bgm_4)
+    )
+
     private val akbarMechanicPool = NonRepeatingClipPool(
         listOf(R.raw.mekanik_1, R.raw.mekanik_2, R.raw.mekanik_3)
     )
@@ -81,15 +89,27 @@ class SoundEngine(private val context: Context) {
             R.raw.naser_chale_2,
             R.raw.naser_chale_3,
             R.raw.naser_chale_4,
-            R.raw.naser_chale_5
+            R.raw.naser_chale_5,
+            R.raw.event_pothole
         )
     )
     // Exclude byte-identical duplicate naser_start_3 so start clips never repeat back-to-back
     private val naserStartPool = NonRepeatingClipPool(
-        listOf(R.raw.naser_start_1, R.raw.naser_start_2, R.raw.naser_start_4)
+        listOf(R.raw.naser_start_1, R.raw.naser_start_2, R.raw.naser_start_4, R.raw.event_start_drive)
+    )
+    private val rahmanPool = NonRepeatingClipPool(
+        listOf(
+            R.raw.rahman_1,
+            R.raw.rahman_2,
+            R.raw.rahman_3,
+            R.raw.rahman_4,
+            R.raw.rahman_5
+        )
     )
 
     @Volatile var enabled = true
+    @Volatile var musicEnabled = true
+    @Volatile var appForeground = true
     @Volatile var engineActive = false
     @Volatile var rpmRatio = 0.2f
     @Volatile var throttle = 0f
@@ -295,8 +315,32 @@ class SoundEngine(private val context: Context) {
         playVoiceClip(naserStartPool.next(), onCompleted)
     }
 
+    fun playRahman(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(rahmanPool.next(), onCompleted)
+    }
+
+    fun playNaserBreakdown(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_breakdown, onCompleted)
+    }
+
+    fun playNaserLowFuel(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_low_fuel, onCompleted)
+    }
+
+    fun playNaserNight(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_night, onCompleted)
+    }
+
+    fun playNaserBrake(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_brake, onCompleted)
+    }
+
+    fun playNaserHighSpeed(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_high_speed, onCompleted)
+    }
+
     private fun playVoiceClip(@RawRes resId: Int, onCompleted: (() -> Unit)? = null) {
-        if (!enabled) return
+        if (!enabled || !appForeground) return
         mainHandler.post {
             synchronized(voiceLock) {
                 releaseVoicePlayerLocked()
@@ -305,6 +349,7 @@ class SoundEngine(private val context: Context) {
                     val mp = MediaPlayer.create(context.applicationContext, resId)
                     if (mp == null) {
                         isVoicePlaying = false
+                        updateBgmDuckLocked()
                         return@post
                     }
                     mp.setVolume(1.0f, 1.0f)
@@ -315,6 +360,7 @@ class SoundEngine(private val context: Context) {
                                 isVoicePlaying = false
                             }
                         }
+                        updateBgmDuckLocked()
                         try {
                             player.release()
                         } catch (_: Throwable) {
@@ -330,6 +376,7 @@ class SoundEngine(private val context: Context) {
                                 isVoicePlaying = false
                             }
                         }
+                        updateBgmDuckLocked()
                         try {
                             player.release()
                         } catch (_: Throwable) {
@@ -338,9 +385,11 @@ class SoundEngine(private val context: Context) {
                     }
                     voicePlayer = mp
                     isVoicePlaying = true
+                    updateBgmDuckLocked()
                     mp.start()
                 } catch (_: Throwable) {
                     isVoicePlaying = false
+                    updateBgmDuckLocked()
                 }
             }
         }
@@ -352,6 +401,7 @@ class SoundEngine(private val context: Context) {
                 voiceToken++
                 releaseVoicePlayerLocked()
             }
+            updateBgmDuckLocked()
         }
     }
 
@@ -359,6 +409,104 @@ class SoundEngine(private val context: Context) {
         isVoicePlaying = false
         val existing = voicePlayer
         voicePlayer = null
+        if (existing != null) {
+            try {
+                if (existing.isPlaying) existing.stop()
+            } catch (_: Throwable) {
+            }
+            try {
+                existing.release()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun syncMusicPlayback() {
+        mainHandler.post {
+            synchronized(bgmLock) {
+                val shouldPlay = enabled && musicEnabled && appForeground
+                if (!shouldPlay) {
+                    val player = bgmPlayer
+                    if (player != null) {
+                        try {
+                            if (player.isPlaying) player.pause()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    return@post
+                }
+                val existing = bgmPlayer
+                if (existing != null) {
+                    try {
+                        updateBgmVolumeLocked(existing)
+                        if (!existing.isPlaying) existing.start()
+                        return@post
+                    } catch (_: Throwable) {
+                        releaseBgmPlayerLocked()
+                    }
+                }
+                startNextBgmLocked()
+            }
+        }
+    }
+
+    private fun startNextBgmLocked() {
+        if (!enabled || !musicEnabled || !appForeground) return
+        releaseBgmPlayerLocked()
+        val myToken = ++bgmToken
+        try {
+            val mp = MediaPlayer.create(context.applicationContext, bgmPool.next()) ?: return
+            updateBgmVolumeLocked(mp)
+            mp.setOnCompletionListener { player ->
+                synchronized(bgmLock) {
+                    if (bgmPlayer === player) {
+                        bgmPlayer = null
+                    }
+                    try {
+                        player.release()
+                    } catch (_: Throwable) {
+                    }
+                    if (myToken == bgmToken && enabled && musicEnabled && appForeground) {
+                        startNextBgmLocked()
+                    }
+                }
+            }
+            mp.setOnErrorListener { player, _, _ ->
+                synchronized(bgmLock) {
+                    if (bgmPlayer === player) {
+                        bgmPlayer = null
+                    }
+                }
+                try {
+                    player.release()
+                } catch (_: Throwable) {
+                }
+                true
+            }
+            bgmPlayer = mp
+            mp.start()
+        } catch (_: Throwable) {
+            releaseBgmPlayerLocked()
+        }
+    }
+
+    private fun updateBgmDuckLocked() {
+        synchronized(bgmLock) {
+            bgmPlayer?.let { updateBgmVolumeLocked(it) }
+        }
+    }
+
+    private fun updateBgmVolumeLocked(player: MediaPlayer) {
+        val vol = if (isVoicePlaying) 0.09f else 0.28f
+        try {
+            player.setVolume(vol, vol)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseBgmPlayerLocked() {
+        val existing = bgmPlayer
+        bgmPlayer = null
         if (existing != null) {
             try {
                 if (existing.isPlaying) existing.stop()
@@ -437,6 +585,12 @@ class SoundEngine(private val context: Context) {
 
     fun release() {
         stopVoice()
+        mainHandler.post {
+            synchronized(bgmLock) {
+                bgmToken++
+                releaseBgmPlayerLocked()
+            }
+        }
         scope.cancel()
         try {
             audioTrack?.stop()

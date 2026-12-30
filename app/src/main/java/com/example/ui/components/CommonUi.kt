@@ -162,31 +162,51 @@ fun NaserComicBubble(
                     .padding(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (dialogue.isMechanic) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1E4E79))
-                                .border(2.dp, SaffronAmber, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "اکبر",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = WarmIvory,
-                                fontWeight = FontWeight.Bold
+                    when {
+                        dialogue.isMechanic -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1E4E79))
+                                    .border(2.dp, SaffronAmber, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "اکبر",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WarmIvory,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        dialogue.isRahman -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF2E5A44))
+                                    .border(2.dp, SaffronGold, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "رحمان",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = WarmIvory,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        else -> {
+                            LocalArtworkImage(
+                                resId = R.drawable.img_naser_portrait_1798588459546,
+                                contentDescription = stringResource(R.string.cd_naser_portrait),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, moodColor, CircleShape)
                             )
                         }
-                    } else {
-                        LocalArtworkImage(
-                            resId = R.drawable.img_naser_portrait_1798588459546,
-                            contentDescription = stringResource(R.string.cd_naser_portrait),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, moodColor, CircleShape)
-                        )
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -197,7 +217,11 @@ fun NaserComicBubble(
                             Text(
                                 text = dialogue.speakerNameFa,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (dialogue.isMechanic) Color(0xFF38BDF8) else SaffronGold,
+                                color = when {
+                                    dialogue.isMechanic -> Color(0xFF38BDF8)
+                                    dialogue.isRahman -> Color(0xFF4ADE80)
+                                    else -> SaffronGold
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                             Surface(
@@ -205,7 +229,11 @@ fun NaserComicBubble(
                                 color = moodColor.copy(alpha = 0.22f)
                             ) {
                                 Text(
-                                    text = if (dialogue.isMechanic) "مکانیک" else dialogue.mood.labelFa,
+                                    text = when {
+                                        dialogue.isMechanic -> "مکانیک"
+                                        dialogue.isRahman -> "مسئول بار"
+                                        else -> dialogue.mood.labelFa
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = moodColor,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

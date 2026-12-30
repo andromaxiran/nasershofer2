@@ -12,4 +12,5 @@
     <string name="cd_horn_button">بوق کامیون</string>
     <string name="cd_lights_button">چراغ جلو</string>
     <string name="cd_sound_toggle">صدا</string>
+    <string name="cd_music_toggle">موسیقی متن</string>
 </resources>

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +52,8 @@ import com.example.ui.theme.WarmIvory
 
 @Composable
 fun PauseOverlay(
+    musicEnabled: Boolean,
+    onToggleMusic: () -> Unit,
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onExitToMenu: () -> Unit
@@ -83,6 +87,23 @@ fun PauseOverlay(
                     colors = ButtonDefaults.buttonColors(containerColor = SaffronAmber, contentColor = ObsidianAsphalt),
                     modifier = Modifier.fillMaxWidth().height(52.dp).testTag("pause_resume_button")
                 ) { Text("ادامه رانندگی", style = MaterialTheme.typography.titleMedium) }
+                OutlinedButton(
+                    onClick = onToggleMusic,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("pause_music_button")
+                ) {
+                    Icon(
+                        imageVector = if (musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
+                        contentDescription = null,
+                        tint = if (musicEnabled) SaffronGold else SandMuted
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (musicEnabled) "موسیقی متن: روشن" else "موسیقی متن: خاموش",
+                        color = WarmIvory,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
                 Button(
                     onClick = onRetry,
                     shape = RoundedCornerShape(16.dp),

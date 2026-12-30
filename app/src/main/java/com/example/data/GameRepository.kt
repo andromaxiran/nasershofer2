@@ -29,6 +29,7 @@ class GameRepository(private val context: Context) {
         val SUSP_LVL = intPreferencesKey("susp_lvl")
         val FUEL_LVL = intPreferencesKey("fuel_lvl")
         val SOUND_ON = booleanPreferencesKey("sound_on")
+        val MUSIC_ON = booleanPreferencesKey("music_on")
         val WHEEL_MODE = booleanPreferencesKey("wheel_mode")
     }
 
@@ -44,6 +45,7 @@ class GameRepository(private val context: Context) {
             suspensionLevel = prefs[Keys.SUSP_LVL] ?: 1,
             fuelLevel = prefs[Keys.FUEL_LVL] ?: 1,
             soundEnabled = prefs[Keys.SOUND_ON] ?: true,
+            musicEnabled = prefs[Keys.MUSIC_ON] ?: true,
             steeringWheelMode = prefs[Keys.WHEEL_MODE] ?: false
         )
     }
@@ -60,6 +62,7 @@ class GameRepository(private val context: Context) {
             prefs[Keys.SUSP_LVL] = progress.suspensionLevel
             prefs[Keys.FUEL_LVL] = progress.fuelLevel
             prefs[Keys.SOUND_ON] = progress.soundEnabled
+            prefs[Keys.MUSIC_ON] = progress.musicEnabled
             prefs[Keys.WHEEL_MODE] = progress.steeringWheelMode
         }
     }

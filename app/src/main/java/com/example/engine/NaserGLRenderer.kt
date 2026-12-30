@@ -259,6 +259,7 @@ class NaserGLRenderer(
             }
 
             // Draw centerpiece articulated Iranian truck + trailer + cargo
+            val inCabinView = inGameplay && physics.cameraMode == CameraMode.CABIN
             drawArticulatedTruck(
                 truck,
                 originX = physics.truckX,
@@ -267,33 +268,46 @@ class NaserGLRenderer(
                 yawDeg = physics.truckYawDeg,
                 trYawDeg = physics.trailerYawDeg,
                 showCargo = physics.hasCargo || currentScreen == GameScreen.MAIN_MENU ||
-                    physics.phase == com.example.data.DrivePhase.LOADING
+                    physics.phase == com.example.data.DrivePhase.LOADING,
+                skipCabGlass = inCabinView
             )
 
-            // Draw steering wheel inside cabin view
-            if (inGameplay && physics.cameraMode == CameraMode.CABIN) {
+            // Draw steering wheel inside cabin view (Left-Hand Drive at +0.55f)
+            if (inCabinView) {
                 drawMesh(truck.steeringWheel) {
                     Math3D.setIdentity(it)
-                    Math3D.translate(it, physics.truckX, physics.truckY, physics.truckZ)
+                    Math3D.translate(it, physics.truckX, physics.truckY + physics.suspBounceY, physics.truckZ)
                     Math3D.rotateY(it, physics.truckYawDeg)
-                    Math3D.translate(it, -0.55f, 2.26f, 2.48f)
-                    Math3D.rotateX(it, -24f)
-                    Math3D.rotateZ(it, physics.steerVisualDeg * 2.5f)
+                    Math3D.translate(it, 0.55f, 2.24f, 2.48f)
+                    Math3D.rotateX(it, -26f)
+                    Math3D.rotateZ(it, -physics.steerVisualDeg * 2.6f)
                 }
             }
 
-            // Draw expressive 3D Naser character outside cab during menu / loading / inspection
-            if (physics.naserOutOfCab || currentScreen == GameScreen.MAIN_MENU ||
-                (inGameplay && physics.cameraMode == CameraMode.INSPECTION)
+            // Draw Rahman cargo foreman at pickup & delivery terminals
+            if (inGameplay) {
+                val originX = RoadSpline.centerX(22f, physics.biomeSeed) - 5.2f
+                val originY = RoadSpline.elevationY(22f, physics.biomeSeed)
+                drawRahman(truck, originX, originY, 22f, 165f)
+
+                val destX = RoadSpline.centerX(routeLengthMeters, physics.biomeSeed) - 5.2f
+                val destY = RoadSpline.elevationY(routeLengthMeters, physics.biomeSeed)
+                drawRahman(truck, destX, destY, routeLengthMeters, 165f)
+            }
+
+            // Draw expressive 3D Naser character outside cab ONLY when truck is stationary (menu, loading, parked inspection)
+            val truckStopped = kotlin.math.abs(physics.speedMps) < 0.35f
+            if (currentScreen == GameScreen.MAIN_MENU ||
+                (inGameplay && truckStopped && (physics.naserOutOfCab || physics.cameraMode == CameraMode.INSPECTION))
             ) {
-                val sideOffset = 2.85f
+                val sideOffset = -2.85f
                 val along = if (physics.phase == com.example.data.DrivePhase.LOADING || physics.cameraMode == CameraMode.INSPECTION) -2.8f else 2.2f
                 val nx = physics.truckX + sideOffset * cos(tYawRad) + along * sin(tYawRad)
                 val nz = physics.truckZ - sideOffset * sin(tYawRad) + along * cos(tYawRad)
                 drawNaser(
                     truck,
                     nx, physics.truckY, nz,
-                    physics.truckYawDeg + (if (currentScreen == GameScreen.MAIN_MENU) 15f else -85f),
+                    physics.truckYawDeg + (if (currentScreen == GameScreen.MAIN_MENU) -15f else 85f),
                     waving = physics.naserWaving || currentScreen == GameScreen.MAIN_MENU
                 )
             }
@@ -347,7 +361,8 @@ class NaserGLRenderer(
         truck: TruckAssets,
         originX: Float, originY: Float, originZ: Float,
         yawDeg: Float, trYawDeg: Float,
-        showCargo: Boolean
+        showCargo: Boolean,
+        skipCabGlass: Boolean = false
     ) {
         val bounce = physics.suspBounceY
         val pitch = physics.bodyPitchDeg
@@ -360,6 +375,15 @@ class NaserGLRenderer(
             Math3D.rotateY(it, yawDeg)
             Math3D.rotateX(it, pitch)
             Math3D.rotateZ(it, roll)
+        }
+        if (!skipCabGlass) {
+            drawMesh(truck.cabGlass) {
+                Math3D.setIdentity(it)
+                Math3D.translate(it, originX, originY + bounce, originZ)
+                Math3D.rotateY(it, yawDeg)
+                Math3D.rotateX(it, pitch)
+                Math3D.rotateZ(it, roll)
+            }
         }
 
         // Front steerable wheels
@@ -510,6 +534,45 @@ class NaserGLRenderer(
         }
     }
 
+    private fun drawRahman(
+        truck: TruckAssets,
+        x: Float, y: Float, z: Float, yawDeg: Float
+    ) {
+        val bob = sin(physics.naserWalkTime * 3.4f + 0.6f) * 0.03f
+        val waveArm = sin(physics.naserWalkTime * 5.0f) * 20f - 115f
+        drawMesh(truck.rahmanTorsoHead) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+        }
+        drawMesh(truck.rahmanRightArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.38f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.35f, 0f, 0f)
+            Math3D.rotateX(it, -42f)
+        }
+        drawMesh(truck.rahmanLeftArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.38f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.35f, 0f, 0f)
+            Math3D.rotateX(it, waveArm)
+        }
+        drawMesh(truck.rahmanLeftLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.15f, 0f, 0f)
+        }
+        drawMesh(truck.rahmanRightLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.15f, 0f, 0f)
+        }
+    }
+
     private fun drawParticles() {
         var activeCount = 0
         var idx = 0
@@ -574,15 +637,18 @@ class NaserGLRenderer(
         val yawRad = Math.toRadians(physics.truckYawDeg.toDouble()).toFloat()
         val fwdX = sin(yawRad)
         val fwdZ = cos(yawRad)
-        val rightX = cos(yawRad)
-        val rightZ = -sin(yawRad)
+        // In OpenGL right-handed coordinates (+Y up, +Z forward): screen LEFT is +X, screen RIGHT is -X
+        val leftX = cos(yawRad)
+        val leftZ = -sin(yawRad)
+        val rightX = -leftX
+        val rightZ = -leftZ
 
         val targetCamX: Float; val targetCamY: Float; val targetCamZ: Float
         val targetLookX: Float; val targetLookY: Float; val targetLookZ: Float
 
         when (currentScreen) {
             GameScreen.MAIN_MENU, GameScreen.MARKETPLACE -> {
-                val angle = Math.toRadians((32f + sin(physics.simTime * 0.25f) * 14f).toDouble()).toFloat()
+                val angle = Math.toRadians((-32f + sin(physics.simTime * 0.25f) * 14f).toDouble()).toFloat()
                 targetCamX = physics.truckX + sin(angle) * 12.5f + rightX * 1.2f
                 targetCamY = physics.truckY + 4.4f
                 targetCamZ = physics.truckZ + cos(angle) * 12.5f
@@ -620,13 +686,13 @@ class NaserGLRenderer(
                         targetLookZ = physics.truckZ + fwdZ * 1.2f
                     }
                     CameraMode.CABIN -> {
-                        // Inside cab right behind windshield looking out past mirrors & steering wheel!
-                        targetCamX = physics.truckX - rightX * 0.55f + fwdX * 2.15f
+                        // Left-Hand-Drive inside cab seat looking out clearly past steering wheel & mirrors!
+                        targetCamX = physics.truckX + leftX * 0.55f + fwdX * 1.92f
                         targetCamY = physics.truckY + 2.66f + physics.suspBounceY
-                        targetCamZ = physics.truckZ - rightZ * 0.55f + fwdZ * 2.15f
-                        targetLookX = physics.truckX - rightX * 0.35f + fwdX * 24f
-                        targetLookY = physics.truckY + 2.15f
-                        targetLookZ = physics.truckZ - rightZ * 0.35f + fwdZ * 24f
+                        targetCamZ = physics.truckZ + leftZ * 0.55f + fwdZ * 1.92f
+                        targetLookX = physics.truckX + leftX * 0.38f + fwdX * 26f
+                        targetLookY = physics.truckY + 2.18f + physics.suspBounceY * 0.6f
+                        targetLookZ = physics.truckZ + leftZ * 0.38f + fwdZ * 26f
                     }
                     CameraMode.INSPECTION -> {
                         val ang = physics.simTime * 0.55f
@@ -641,12 +707,22 @@ class NaserGLRenderer(
             }
         }
 
-        val camSpeed = if (currentScreen == GameScreen.GAMEPLAY && physics.cameraMode == CameraMode.CABIN) 28f else 6.2f
-        camX = Math3D.smoothDamp(camX, targetCamX, camSpeed, dt)
-        camY = Math3D.smoothDamp(camY, targetCamY, camSpeed, dt)
-        camZ = Math3D.smoothDamp(camZ, targetCamZ, camSpeed, dt)
-        lookX = Math3D.smoothDamp(lookX, targetLookX, camSpeed * 1.3f, dt)
-        lookY = Math3D.smoothDamp(lookY, targetLookY, camSpeed * 1.3f, dt)
-        lookZ = Math3D.smoothDamp(lookZ, targetLookZ, camSpeed * 1.3f, dt)
+        if (currentScreen == GameScreen.GAMEPLAY && physics.cameraMode == CameraMode.CABIN) {
+            // Direct lock inside cab so chassis walls never clip camera during rapid braking or steering
+            camX = targetCamX
+            camY = targetCamY
+            camZ = targetCamZ
+            lookX = targetLookX
+            lookY = targetLookY
+            lookZ = targetLookZ
+        } else {
+            val camSpeed = 6.2f
+            camX = Math3D.smoothDamp(camX, targetCamX, camSpeed, dt)
+            camY = Math3D.smoothDamp(camY, targetCamY, camSpeed, dt)
+            camZ = Math3D.smoothDamp(camZ, targetCamZ, camSpeed, dt)
+            lookX = Math3D.smoothDamp(lookX, targetLookX, camSpeed * 1.3f, dt)
+            lookY = Math3D.smoothDamp(lookY, targetLookY, camSpeed * 1.3f, dt)
+            lookZ = Math3D.smoothDamp(lookZ, targetLookZ, camSpeed * 1.3f, dt)
+        }
     }
 }

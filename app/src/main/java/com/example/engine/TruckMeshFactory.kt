@@ -6,6 +6,7 @@ import kotlin.math.sin
 
 class TruckAssets(
     val cabBody: GpuMesh,
+    val cabGlass: GpuMesh,
     val wheelSingle: GpuMesh,
     val wheelDual: GpuMesh,
     val trailerChassis: GpuMesh,
@@ -20,10 +21,16 @@ class TruckAssets(
     val akbarLeftArm: GpuMesh,
     val akbarRightArm: GpuMesh,
     val akbarLeftLeg: GpuMesh,
-    val akbarRightLeg: GpuMesh
+    val akbarRightLeg: GpuMesh,
+    val rahmanTorsoHead: GpuMesh,
+    val rahmanLeftArm: GpuMesh,
+    val rahmanRightArm: GpuMesh,
+    val rahmanLeftLeg: GpuMesh,
+    val rahmanRightLeg: GpuMesh
 ) {
     fun release() {
         cabBody.release()
+        cabGlass.release()
         wheelSingle.release()
         wheelDual.release()
         trailerChassis.release()
@@ -39,6 +46,11 @@ class TruckAssets(
         akbarRightArm.release()
         akbarLeftLeg.release()
         akbarRightLeg.release()
+        rahmanTorsoHead.release()
+        rahmanLeftArm.release()
+        rahmanRightArm.release()
+        rahmanLeftLeg.release()
+        rahmanRightLeg.release()
     }
 }
 
@@ -58,6 +70,7 @@ object TruckMeshFactory {
         val cargoMap = CargoType.entries.associateWith { buildCargoMesh(it) }
         return TruckAssets(
             cabBody = buildIranianCabTractor(),
+            cabGlass = buildCabGlass(),
             wheelSingle = MeshBuilder().apply { addDetailedWheel(0.56f, 0.34f, dual = false) }.uploadToGpu(),
             wheelDual = MeshBuilder().apply { addDetailedWheel(0.56f, 0.30f, dual = true) }.uploadToGpu(),
             trailerChassis = buildTrailerChassis(),
@@ -72,7 +85,12 @@ object TruckMeshFactory {
             akbarLeftArm = buildNaserLimb(0.11f, 0.60f, 0xFF1E4E79.toInt(), 0xFFD99E76.toInt(), isArm = true),
             akbarRightArm = buildAkbarWrenchArm(),
             akbarLeftLeg = buildNaserLimb(0.13f, 0.70f, 0xFF1B3A5C.toInt(), 0xFF2B2420.toInt(), isArm = false),
-            akbarRightLeg = buildNaserLimb(0.13f, 0.70f, 0xFF1B3A5C.toInt(), 0xFF2B2420.toInt(), isArm = false)
+            akbarRightLeg = buildNaserLimb(0.13f, 0.70f, 0xFF1B3A5C.toInt(), 0xFF2B2420.toInt(), isArm = false),
+            rahmanTorsoHead = buildRahmanBodyAndHead(),
+            rahmanLeftArm = buildNaserLimb(0.11f, 0.60f, 0xFF2E5A44.toInt(), 0xFFD99E76.toInt(), isArm = true),
+            rahmanRightArm = buildRahmanClipboardArm(),
+            rahmanLeftLeg = buildNaserLimb(0.13f, 0.70f, 0xFF3E3A34.toInt(), 0xFF2B2420.toInt(), isArm = false),
+            rahmanRightLeg = buildNaserLimb(0.13f, 0.70f, 0xFF3E3A34.toInt(), 0xFF2B2420.toInt(), isArm = false)
         )
     }
 
@@ -118,19 +136,27 @@ object TruckMeshFactory {
             m.addBox(side * 0.58f, 0.78f, -3.03f, 0.12f, 0.12f, 0.08f, AMBER_GLOW, emissive = 0.9f, detailType = 3f)
         }
 
-        // === SCULPTED METALLIC CAB (detailType = 5 responds to player's paint livery!) ===
-        // Lower cab skirt & wheel arch housing
+        // === SCULPTED HOLLOW METALLIC CAB (detailType = 5 responds to player's paint livery!) ===
+        // Lower cab skirt & wheel arch housing (below driver eye level)
         m.addBeveledBox(0f, 1.48f, 2.02f, 2.48f, 1.18f, 2.24f, 0.14f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
-        // Upper cab greenhouse
-        m.addBeveledBox(0f, 2.52f, 1.92f, 2.38f, 1.16f, 2.02f, 0.16f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        // Hollow upper cab greenhouse so CameraMode.CABIN looks straight out the windshield!
+        // Roof shell
+        m.addBeveledBox(0f, 3.04f, 1.92f, 2.38f, 0.14f, 2.02f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        // Rear sleeper wall
+        m.addBeveledBox(0f, 2.52f, 1.00f, 2.38f, 1.14f, 0.18f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        // Left & right rear cab pillars + A-pillars + lower door window sills
+        for (side in listOf(-1f, 1f)) {
+            m.addBeveledBox(side * 1.12f, 2.52f, 1.34f, 0.14f, 1.12f, 0.56f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+            m.addBeveledBox(side * 1.13f, 2.54f, 2.86f, 0.13f, 1.08f, 0.16f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+            m.addBox(side * 1.14f, 2.06f, 2.18f, 0.10f, 0.24f, 1.30f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        }
+        // Front cowl under windshield
+        m.addBox(0f, 2.06f, 2.94f, 2.36f, 0.24f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
         // Classic cream two-tone accent side panel stripes
-        m.addBox(-1.25f, 2.05f, 1.96f, 0.04f, 0.26f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
-        m.addBox(1.25f, 2.05f, 1.96f, 0.04f, 0.26f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
+        m.addBox(-1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
+        m.addBox(1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
         // Aerodynamic sleeper roof fairing / spoiler
         m.addBeveledBox(0f, 3.36f, 1.66f, 2.18f, 0.58f, 1.48f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.74f, roughness = 0.22f, detailType = 5f)
-        // Roof upper tiny skylights (classic Iranian long-haul cab detail)
-        m.addBox(-0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
-        m.addBox(0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
 
         // Wrap-around sun visor above windshield
         m.addBeveledBox(0f, 3.04f, 2.98f, 2.36f, 0.16f, 0.42f, 0.05f, 0xFF2B2430.toInt(), metallic = 0.55f, roughness = 0.3f)
@@ -143,22 +169,19 @@ object TruckMeshFactory {
             m.addCylinder(hx, 3.68f, 1.98f, 0.05f, 0.11f, 0.68f, 10, CHROME, 'Z', metallic = 0.96f, roughness = 0.14f)
         }
 
-        // Front glossy wrap-around windshield + side cab windows (detailType = 4 reflects sky!)
-        m.addBox(0f, 2.52f, 2.95f, 2.08f, 0.86f, 0.08f, GLASS, metallic = 0.8f, roughness = 0.08f, detailType = 4f)
         // Center windshield pillar & wipers
-        m.addBox(0f, 2.52f, 2.99f, 0.08f, 0.86f, 0.06f, CHASSIS_DARK, metallic = 0.3f, roughness = 0.6f)
+        m.addBox(0f, 2.58f, 2.98f, 0.06f, 0.86f, 0.05f, CHASSIS_DARK, metallic = 0.3f, roughness = 0.6f)
         m.addBox(-0.46f, 2.18f, 3.01f, 0.52f, 0.04f, 0.04f, 0xFF14151C.toInt())
         m.addBox(0.36f, 2.18f, 3.01f, 0.52f, 0.04f, 0.04f, 0xFF14151C.toInt())
-        // Side door windows
-        m.addBox(-1.20f, 2.52f, 2.18f, 0.06f, 0.76f, 1.12f, GLASS, metallic = 0.8f, roughness = 0.08f, detailType = 4f)
-        m.addBox(1.20f, 2.52f, 2.18f, 0.06f, 0.76f, 1.12f, GLASS, metallic = 0.8f, roughness = 0.08f, detailType = 4f)
 
-        // Cab interior dark dashboard visible through windshield
-        m.addBox(0f, 2.05f, 2.66f, 2.04f, 0.34f, 0.42f, 0xFF2B2830.toInt(), metallic = 0.1f, roughness = 0.75f)
-        m.addBox(-0.55f, 2.16f, 2.62f, 0.48f, 0.16f, 0.12f, 0xFF12363A.toInt(), emissive = 0.4f, detailType = 3f) // green dash cluster glow
-        // Driver seat & passenger seat
-        m.addBox(-0.62f, 2.05f, 1.72f, 0.52f, 0.75f, 0.45f, 0xFF4A3628.toInt(), metallic = 0.05f, roughness = 0.85f)
-        m.addBox(0.62f, 2.05f, 1.72f, 0.52f, 0.75f, 0.45f, 0xFF4A3628.toInt(), metallic = 0.05f, roughness = 0.85f)
+        // Cab interior dark dashboard & Left-Hand-Drive (+X) illuminated cluster
+        m.addBox(0f, 2.02f, 2.68f, 2.08f, 0.32f, 0.42f, 0xFF232028.toInt(), metallic = 0.12f, roughness = 0.78f)
+        m.addBox(0.55f, 2.18f, 2.60f, 0.52f, 0.16f, 0.12f, 0xFF0E3B3E.toInt(), emissive = 0.65f, detailType = 3f)
+        m.addBox(0.42f, 2.19f, 2.53f, 0.14f, 0.11f, 0.03f, 0xFF2DD4BF.toInt(), emissive = 1.0f, detailType = 3f)
+        m.addBox(0.66f, 2.19f, 2.53f, 0.14f, 0.11f, 0.03f, 0xFFFFB830.toInt(), emissive = 1.0f, detailType = 3f)
+        // Driver seat (left +X) & passenger seat (right -X)
+        m.addBox(0.62f, 1.88f, 1.72f, 0.52f, 0.65f, 0.45f, 0xFF4A3628.toInt(), metallic = 0.05f, roughness = 0.85f)
+        m.addBox(-0.62f, 1.88f, 1.72f, 0.52f, 0.65f, 0.45f, 0xFF4A3628.toInt(), metallic = 0.05f, roughness = 0.85f)
 
         // Bold sculpted chrome radiator grille
         m.addBeveledBox(0f, 1.50f, 3.16f, 1.18f, 0.82f, 0.10f, 0.04f, CHROME, metallic = 0.96f, roughness = 0.14f)
@@ -488,6 +511,58 @@ object TruckMeshFactory {
         // Shiny chrome spanner wrench in hand!
         m.addBox(0f, -0.64f, 0.18f, 0.05f, 0.05f, 0.48f, CHROME, metallic = 0.95f, roughness = 0.18f)
         m.addBox(0f, -0.64f, 0.43f, 0.14f, 0.06f, 0.11f, CHROME, metallic = 0.95f, roughness = 0.18f)
+        return m.uploadToGpu()
+    }
+
+    /** Exterior glossy cab glass separated so CameraMode.CABIN can hide opaque panes for clear driving view */
+    private fun buildCabGlass(): GpuMesh {
+        val m = MeshBuilder()
+        // Front wrap-around windshield
+        m.addBox(0f, 2.56f, 2.94f, 2.12f, 0.84f, 0.06f, GLASS, metallic = 0.82f, roughness = 0.08f, detailType = 4f)
+        // Side door windows
+        m.addBox(-1.17f, 2.56f, 2.18f, 0.05f, 0.76f, 1.16f, GLASS, metallic = 0.82f, roughness = 0.08f, detailType = 4f)
+        m.addBox(1.17f, 2.56f, 2.18f, 0.05f, 0.76f, 1.16f, GLASS, metallic = 0.82f, roughness = 0.08f, detailType = 4f)
+        // Roof skylights
+        m.addBox(-0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
+        m.addBox(0.42f, 3.38f, 2.34f, 0.62f, 0.22f, 0.18f, GLASS, metallic = 0.8f, roughness = 0.12f, detailType = 4f)
+        return m.uploadToGpu()
+    }
+
+    /** Friendly Rahman cargo terminal foreman in olive shirt, saffron safety vest, and clipboard */
+    private fun buildRahmanBodyAndHead(): GpuMesh {
+        val m = MeshBuilder()
+        val skin = 0xFFD99E76.toInt()
+        val shirt = 0xFF2E5A44.toInt()
+        val vest = 0xFFF59E0B.toInt()
+        val hair = 0xFF2A2628.toInt()
+
+        m.addBeveledBox(0f, 0.35f, 0f, 0.60f, 0.68f, 0.40f, 0.10f, vest, roughness = 0.78f)
+        m.addBox(0f, 0.44f, 0.19f, 0.22f, 0.50f, 0.06f, shirt, roughness = 0.75f)
+        m.addBox(0f, 0.20f, 0.21f, 0.58f, 0.07f, 0.04f, 0xFFE2E8F0.toInt(), emissive = 0.35f, detailType = 3f) // reflective vest stripe
+        m.addCylinder(0f, 0.75f, 0f, 0.11f, 0.11f, 0.15f, 10, skin, 'Y', roughness = 0.72f)
+
+        m.addSphere(0f, 1.05f, 0f, 0.26f, 0.29f, 0.26f, 12, 14, skin, roughness = 0.62f)
+        m.addSphere(0f, 1.01f, 0.26f, 0.065f, 0.08f, 0.07f, 8, 10, 0xFFCE8F66.toInt(), roughness = 0.6f)
+        for (sx in listOf(-0.10f, 0.10f)) {
+            m.addSphere(sx, 1.11f, 0.21f, 0.056f, 0.060f, 0.032f, 8, 10, 0xFFFFFAF0.toInt(), roughness = 0.25f)
+            m.addSphere(sx, 1.11f, 0.24f, 0.032f, 0.035f, 0.02f, 6, 8, 0xFF141114.toInt(), metallic = 0.4f, roughness = 0.12f)
+            m.addBox(sx, 1.19f, 0.22f, 0.10f, 0.032f, 0.04f, hair, roughness = 0.9f)
+        }
+        m.addBeveledBox(0f, 0.95f, 0.25f, 0.22f, 0.065f, 0.07f, 0.025f, hair, roughness = 0.9f)
+        m.addBox(0f, 0.90f, 0.24f, 0.14f, 0.04f, 0.04f, 0xFFFFFAF0.toInt(), roughness = 0.35f)
+        // Yellow cargo terminal hard hat
+        m.addSphere(0f, 1.22f, 0f, 0.29f, 0.18f, 0.30f, 10, 12, 0xFFFFC845.toInt(), halfDome = true, metallic = 0.25f, roughness = 0.35f)
+        m.addBox(0f, 1.21f, 0.22f, 0.38f, 0.04f, 0.22f, 0xFFFFC845.toInt(), roughness = 0.35f)
+        return m.uploadToGpu()
+    }
+
+    private fun buildRahmanClipboardArm(): GpuMesh {
+        val m = MeshBuilder()
+        m.addCylinder(0f, -0.30f, 0f, 0.10f, 0.11f, 0.60f, 10, 0xFF2E5A44.toInt(), 'Y', roughness = 0.82f)
+        m.addSphere(0f, -0.60f, 0f, 0.095f, 0.095f, 0.095f, 8, 8, 0xFFD99E76.toInt(), roughness = 0.65f)
+        // Cargo delivery clipboard + manifest paper
+        m.addBox(0f, -0.62f, 0.18f, 0.24f, 0.03f, 0.32f, 0xFF8C5A34.toInt(), roughness = 0.7f)
+        m.addBox(0f, -0.60f, 0.18f, 0.20f, 0.02f, 0.26f, 0xFFF8FAFC.toInt(), roughness = 0.45f)
         return m.uploadToGpu()
     }
 }
