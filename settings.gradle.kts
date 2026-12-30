@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Naser Shoofer"
+rootProject.name = "Naser Shoofer 2"
 
 include(":app")

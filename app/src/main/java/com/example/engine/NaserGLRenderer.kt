@@ -218,6 +218,7 @@ class NaserGLRenderer(
             drawMesh(world.garageFloorMesh) { Math3D.setIdentity(it) }
             drawArticulatedTruck(truck, originX = 0f, originY = 0f, originZ = 0f, yawDeg = 0f, trYawDeg = 0f, showCargo = true)
             drawNaser(truck, 2.55f, 0f, 1.55f, -35f, waving = true)
+            drawAkbar(truck, -2.55f, 0f, 2.15f, 42f)
         } else {
             // Full living Iranian 3D world!
             drawMesh(world.staticWorldMesh) { Math3D.setIdentity(it) }
@@ -467,6 +468,45 @@ class NaserGLRenderer(
             Math3D.rotateY(it, yawDeg)
             Math3D.translate(it, 0.15f, 0f, 0f)
             Math3D.rotateX(it, -legSwing)
+        }
+    }
+
+    private fun drawAkbar(
+        truck: TruckAssets,
+        x: Float, y: Float, z: Float, yawDeg: Float
+    ) {
+        val bob = sin(physics.naserWalkTime * 3.8f + 1.2f) * 0.03f
+        val wrenchSwing = sin(physics.naserWalkTime * 5.2f) * 24f - 52f
+        drawMesh(truck.akbarTorsoHead) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+        }
+        drawMesh(truck.akbarRightArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.38f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.36f, 0f, 0f)
+            Math3D.rotateX(it, wrenchSwing)
+        }
+        drawMesh(truck.akbarLeftArm) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 1.38f + bob, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.36f, 0f, 0f)
+            Math3D.rotateX(it, 12f)
+        }
+        drawMesh(truck.akbarLeftLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, -0.15f, 0f, 0f)
+        }
+        drawMesh(truck.akbarRightLeg) {
+            Math3D.setIdentity(it)
+            Math3D.translate(it, x, y + 0.74f, z)
+            Math3D.rotateY(it, yawDeg)
+            Math3D.translate(it, 0.15f, 0f, 0f)
         }
     }
 

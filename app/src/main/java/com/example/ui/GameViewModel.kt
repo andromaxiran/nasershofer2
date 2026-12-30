@@ -91,6 +91,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.playImpact()
             showDialogue(GameCatalog.bumpLines.random(), NaserMood.WORRIED)
         }
+        if (physics.lastPotholeEvent) {
+            soundEngine.playImpact()
+            soundEngine.playNaserPothole()
+            showDialogue(GameCatalog.potholeLines.random(), NaserMood.ANGRY)
+        }
         if (physics.lastGearShiftEvent) {
             soundEngine.playGearShift()
         }
@@ -107,7 +112,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             lastPhaseObserved = physics.phase
             if (physics.phase == DrivePhase.HAULING) {
                 soundEngine.playCargoClang()
-                showDialogue("بارگیری تمام شد! حالا گاز بده سمت مقصد!", NaserMood.PROUD)
+                soundEngine.playNaserStart()
+                showDialogue(GameCatalog.startDriveLines.random(), NaserMood.PROUD)
             }
         }
 
@@ -179,18 +185,50 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun showDialogue(textFa: String, mood: NaserMood, speak: Boolean = false) {
-        dialogueClearAtMs = System.currentTimeMillis() + 4200L
+    fun showDialogue(
+        textFa: String,
+        mood: NaserMood,
+        speak: Boolean = false,
+        speakerNameFa: String = "ناصر شوفر",
+        isMechanic: Boolean = false
+    ) {
+        dialogueClearAtMs = System.currentTimeMillis() + 5200L
         _uiState.update {
-            it.copy(dialogue = NaserDialogue(textFa = textFa, mood = mood))
+            it.copy(
+                dialogue = NaserDialogue(
+                    textFa = textFa,
+                    mood = mood,
+                    speakerNameFa = speakerNameFa,
+                    isMechanic = isMechanic
+                )
+            )
         }
         if (speak) {
             soundEngine.speakNaser(textFa)
         }
     }
 
+    fun triggerAkbarMechanicBanter() {
+        showDialogue(
+            textFa = GameCatalog.akbarMechanicLines.random(),
+            mood = NaserMood.HAPPY,
+            speakerNameFa = "اکبر مکانیک",
+            isMechanic = true
+        )
+        soundEngine.playAkbarMechanic {
+            showDialogue(
+                textFa = GameCatalog.naserReplyMechanicLines.random(),
+                mood = NaserMood.LAUGHING,
+                speakerNameFa = "ناصر شوفر",
+                isMechanic = false
+            )
+            soundEngine.playNaserReplyToAkbar()
+        }
+    }
+
     fun navigateTo(screen: GameScreen) {
         soundEngine.playUiClick()
+        soundEngine.stopVoice()
         physics.isPaused = false
         renderer.currentScreen = screen
         if (screen == GameScreen.MAIN_MENU) {
@@ -199,6 +237,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             showDialogue("سلام رفیق! امروز کجا بار ببریم؟", NaserMood.HAPPY)
         } else if (screen == GameScreen.GARAGE) {
             soundEngine.engineActive = false
+            triggerAkbarMechanicBanter()
         }
         _uiState.update {
             it.copy(
@@ -235,7 +274,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hud = physics.snapshotHud()
             )
         }
-        showDialogue(contract.comedyIntroFa, NaserMood.HAPPY, speak = true)
+        showDialogue(contract.comedyIntroFa, NaserMood.HAPPY)
+        soundEngine.playNaserStart()
     }
 
     fun quickDrive() {
@@ -269,6 +309,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSound() {
         val updated = _uiState.value.progress.copy(soundEnabled = !_uiState.value.progress.soundEnabled)
+        if (!updated.soundEnabled) soundEngine.stopVoice()
         persist(updated)
         if (updated.soundEnabled) soundEngine.playUiClick(high = true)
     }
@@ -335,7 +376,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             UpgradeType.FUEL_TANK -> p.copy(moneyTomans = p.moneyTomans - cost, fuelLevel = lvl + 1, xp = p.xp + 30)
         }
         persist(updated)
-        showDialogue("ماشاالله! سالار یه پله خفن‌تر شد!", NaserMood.PROUD)
+        triggerAkbarMechanicBanter()
     }
 
     fun selectOrBuyLivery(livery: TruckLivery) {

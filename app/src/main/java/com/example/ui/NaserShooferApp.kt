@@ -51,7 +51,8 @@ fun NaserShooferApp(
                 onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) },
                 onSelectTab = viewModel::setGarageTab,
                 onPurchaseUpgrade = viewModel::purchaseUpgrade,
-                onSelectLivery = viewModel::selectOrBuyLivery
+                onSelectLivery = viewModel::selectOrBuyLivery,
+                onTalkToAkbar = viewModel::triggerAkbarMechanicBanter
             )
 
             GameScreen.GAMEPLAY -> {

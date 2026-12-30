@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -333,14 +334,20 @@ fun GameplayScreen(
                     shape = RoundedCornerShape(12.dp),
                     color = NightPlum.copy(alpha = 0.78f),
                     onClick = onToggleSteeringMode,
-                    modifier = Modifier.testTag("toggle_steering_mode")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_steering_mode")
                 ) {
-                    Text(
-                        text = if (state.progress.steeringWheelMode) "فرمان چرخشی" else "دکمه جهت",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SandMuted,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (state.progress.steeringWheelMode) "فرمان چرخشی" else "دکمه جهت",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SandMuted
+                        )
+                    }
                 }
 
                 // Digital Speed + Gear display

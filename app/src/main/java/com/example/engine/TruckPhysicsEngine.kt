@@ -83,14 +83,18 @@ class TruckPhysicsEngine {
 
     // Cooldowns & event flags consumed by Renderer/ViewModel
     private var bumpCooldown = 0f
+    private var potholeCooldown = 0f
+    private var potholeJoltTimer = 0f
     private var refuelNotified = false
     var lastBumpEvent = false
+    var lastPotholeEvent = false
     var lastGearShiftEvent = false
     var lastRefuelEvent = false
     var lastHighSpeedEvent = false
     private var highSpeedNotified = false
 
     val npcVehicles = mutableListOf<NpcVehicleState>()
+    var potholes = emptyList<RoadPothole>()
     val particles = Array(48) { Particle() }
     private var particleCursor = 0
     private var exhaustAccum = 0f
@@ -137,6 +141,9 @@ class TruckPhysicsEngine {
         highSpeedNotified = false
         bodyPitchDeg = 0f
         bodyRollDeg = 0f
+        potholeCooldown = 0f
+        potholeJoltTimer = 0f
+        potholes = RoadSpline.potholesForRoute(contract.routeLengthMeters, biomeSeed)
         populateNpcTraffic(contract.routeLengthMeters)
     }
 
@@ -186,11 +193,14 @@ class TruckPhysicsEngine {
         simTime += dt
         naserWalkTime += dt
         lastBumpEvent = false
+        lastPotholeEvent = false
         lastGearShiftEvent = false
         lastRefuelEvent = false
         lastHighSpeedEvent = false
 
         if (bumpCooldown > 0f) bumpCooldown -= dt
+        if (potholeCooldown > 0f) potholeCooldown -= dt
+        if (potholeJoltTimer > 0f) potholeJoltTimer = (potholeJoltTimer - dt).coerceAtLeast(0f)
 
         // Update ambient particles
         for (p in particles) {
@@ -343,12 +353,35 @@ class TruckPhysicsEngine {
             }
         }
 
+        // Pothole wheel hit detection!
+        if (potholeCooldown <= 0f && abs(speedMps) > 2.4f) {
+            for (ph in potholes) {
+                val dz = abs(truckZ - ph.z)
+                if (dz < ph.radius + 0.9f) {
+                    val px = RoadSpline.centerX(ph.z, biomeSeed) + ph.laneOffset
+                    val leftWheelDist = abs((truckX - 1.1f) - px)
+                    val rightWheelDist = abs((truckX + 1.1f) - px)
+                    if (leftWheelDist < ph.radius + 0.45f || rightWheelDist < ph.radius + 0.45f) {
+                        potholeCooldown = 3.2f
+                        potholeJoltTimer = 0.55f
+                        speedMps *= 0.88f
+                        if (hasCargo) {
+                            cargoIntegrity = (cargoIntegrity - 0.03f * suspProtection).coerceAtLeast(0.1f)
+                        }
+                        lastPotholeEvent = true
+                        break
+                    }
+                }
+            }
+        }
+
         // Suspension pitch/roll & diesel engine bounce feel!
-        val targetPitch = if (gasPressed && speedMps > 0.5f) -1.6f else if (brakePressed && speedMps > 1f) 2.4f else 0f
-        val targetRoll = -steerInput * (abs(speedMps) / 22f).coerceIn(0f, 1f) * 3.8f
-        bodyPitchDeg = Math3D.smoothDamp(bodyPitchDeg, targetPitch, 7f, dt)
-        bodyRollDeg = Math3D.smoothDamp(bodyRollDeg, targetRoll, 7f, dt)
-        suspBounceY = sin(simTime * (5f + abs(speedMps) * 0.6f)) * (0.015f + abs(speedMps) * 0.0018f)
+        val joltKick = if (potholeJoltTimer > 0f) sin(potholeJoltTimer * 34f) * (potholeJoltTimer / 0.55f) else 0f
+        val targetPitch = (if (gasPressed && speedMps > 0.5f) -1.6f else if (brakePressed && speedMps > 1f) 2.4f else 0f) + joltKick * 3.8f
+        val targetRoll = (-steerInput * (abs(speedMps) / 22f).coerceIn(0f, 1f) * 3.8f) + joltKick * 4.5f
+        bodyPitchDeg = Math3D.smoothDamp(bodyPitchDeg, targetPitch, 9f, dt)
+        bodyRollDeg = Math3D.smoothDamp(bodyRollDeg, targetRoll, 9f, dt)
+        suspBounceY = sin(simTime * (5f + abs(speedMps) * 0.6f)) * (0.015f + abs(speedMps) * 0.0018f) + joltKick * 0.18f
 
         // Wheel spin angle
         wheelSpinDeg = (wheelSpinDeg + (speedMps / 0.56f) * 57.2958f * dt) % 360f

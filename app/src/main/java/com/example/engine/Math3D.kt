@@ -113,4 +113,31 @@ object RoadSpline {
 
     fun distanceToRoad(x: Float, z: Float, biomeSeed: Float = 1f): Float =
         abs(x - centerX(z, biomeSeed))
+
+    fun potholesForRoute(routeLength: Float, biomeSeed: Float): List<RoadPothole> {
+        val list = mutableListOf<RoadPothole>()
+        var z = 64f
+        var idx = 0
+        while (z < routeLength - 28f) {
+            if (!isOnViaduct(z) && !isInTunnel(z)) {
+                val pattern = sin(z * 0.137f + biomeSeed * 2.1f)
+                val lane = when {
+                    pattern > 0.35f -> 2.8f + (idx % 3) * 0.65f
+                    pattern < -0.35f -> -2.8f - (idx % 3) * 0.65f
+                    else -> if (idx % 2 == 0) 0.8f else -0.9f
+                }
+                val radius = 1.15f + (idx % 3) * 0.22f
+                list.add(RoadPothole(z = z, laneOffset = lane, radius = radius))
+            }
+            z += 46f + ((idx * 17) % 23)
+            idx++
+        }
+        return list
+    }
 }
+
+data class RoadPothole(
+    val z: Float,
+    val laneOffset: Float,
+    val radius: Float
+)

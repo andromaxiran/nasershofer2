@@ -4,11 +4,16 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import androidx.annotation.RawRes
+import com.example.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,23 +25,76 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
+ * Shuffle-bag randomizer that guarantees every clip in the pool is played before repeating,
+ * and never plays the same clip twice in a row across cycle boundaries.
+ */
+private class NonRepeatingClipPool(@RawRes private val clips: List<Int>) {
+    private val queue = ArrayDeque<Int>()
+    private var lastPlayed: Int? = null
+
+    @Synchronized
+    fun next(): Int {
+        if (queue.isEmpty()) {
+            val shuffled = clips.shuffled().toMutableList()
+            if (shuffled.size > 1 && shuffled.first() == lastPlayed) {
+                val swapIdx = (1 until shuffled.size).random()
+                val tmp = shuffled[0]
+                shuffled[0] = shuffled[swapIdx]
+                shuffled[swapIdx] = tmp
+            }
+            queue.addAll(shuffled)
+        }
+        val picked = queue.removeFirst()
+        lastPlayed = picked
+        return picked
+    }
+}
+
+/**
  * Procedural real-time truck sound synthesizer (diesel engine, turbo whine, dual-tone Iranian air horn,
- * gear air-shift hiss, tire screech, loading clang, reward fanfare, UI chimes) plus optional Persian TTS.
+ * gear air-shift hiss, tire screech, loading clang, reward fanfare, UI chimes) plus real Persian
+ * MP3 voice playback for Akbar Mechanic, Naser's replies, pothole reactions, and trip start lines.
  */
 class SoundEngine(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val sampleRate = 22050
     private var audioTrack: AudioTrack? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var faSupported = false
 
+    private var voicePlayer: MediaPlayer? = null
+    private val voiceLock = Any()
+    private var voiceToken = 0L
+
+    private val akbarMechanicPool = NonRepeatingClipPool(
+        listOf(R.raw.mekanik_1, R.raw.mekanik_2, R.raw.mekanik_3)
+    )
+    private val naserReplyPool = NonRepeatingClipPool(
+        listOf(R.raw.naser_mek_1, R.raw.naser_mek_2)
+    )
+    private val naserPotholePool = NonRepeatingClipPool(
+        listOf(
+            R.raw.naser_chale_1,
+            R.raw.naser_chale_2,
+            R.raw.naser_chale_3,
+            R.raw.naser_chale_4,
+            R.raw.naser_chale_5
+        )
+    )
+    // Exclude byte-identical duplicate naser_start_3 so start clips never repeat back-to-back
+    private val naserStartPool = NonRepeatingClipPool(
+        listOf(R.raw.naser_start_1, R.raw.naser_start_2, R.raw.naser_start_4)
+    )
+
     @Volatile var enabled = true
     @Volatile var engineActive = false
     @Volatile var rpmRatio = 0.2f
     @Volatile var throttle = 0f
     @Volatile var screechLevel = 0f
+    @Volatile var isVoicePlaying = false
 
     // One-shot effect timers (in samples)
     @Volatile private var hornSamples = 0
@@ -125,11 +183,11 @@ class SoundEngine(private val context: Context) {
                 val thr = throttle.coerceIn(0f, 1f)
                 val baseFreq = 36.0 + rpm * 68.0
                 val turboFreq = 620.0 + rpm * 950.0
-                val engVol = if (engineActive) (0.14 + thr * 0.14 + rpm * 0.06) else 0.0
+                val voiceDuck = if (isVoicePlaying) 0.42 else 1.0
+                val engVol = if (engineActive) (0.14 + thr * 0.14 + rpm * 0.06) * voiceDuck else 0.0
                 val scr = screechLevel.coerceIn(0f, 1f)
 
                 for (i in 0 until bufSamples) {
-                    // Pseudo-random noise for diesel exhaust / air hiss / tires
                     noiseSeed = noiseSeed * 1103515245 + 12345
                     val noise = (((noiseSeed shr 16) and 0x7FFF) / 16384.0) - 1.0
                     lpfNoise = lpfNoise * 0.88 + noise * 0.12
@@ -153,13 +211,11 @@ class SoundEngine(private val context: Context) {
                         s += (piston + rumble) * engVol + turbo
                     }
 
-                    // Tire screech
                     if (scr > 0.05f && engineActive) {
                         val mod = sin(i * 0.45 + phaseTurbo * 0.5)
                         s += (noise * 0.45 + mod * 0.25) * scr * 0.16
                     }
 
-                    // Classic dual-tone Iranian truck air horn
                     if (hornSamples > 0) {
                         phaseHornA += (2.0 * PI * 311.13) / sampleRate
                         phaseHornB += (2.0 * PI * 392.00) / sampleRate
@@ -170,14 +226,12 @@ class SoundEngine(private val context: Context) {
                         hornSamples--
                     }
 
-                    // Air brake / gear shift hiss
                     if (hissSamples > 0) {
                         val env = (hissSamples.toDouble() / 4500.0).coerceAtMost(1.0)
                         s += noise * 0.20 * env
                         hissSamples--
                     }
 
-                    // Metallic cargo clang
                     if (clangSamples > 0) {
                         val t = clangSamples.toDouble() / sampleRate
                         s += (sin(t * 980.0 * PI) + sin(t * 1470.0 * PI) * 0.5) * 0.24 *
@@ -185,14 +239,12 @@ class SoundEngine(private val context: Context) {
                         clangSamples--
                     }
 
-                    // Impact thud
                     if (impactSamples > 0) {
                         val env = (impactSamples.toDouble() / 5500.0).coerceAtMost(1.0)
                         s += (lpfNoise * 0.75 + sin(phaseSub * 1.4) * 0.5) * 0.52 * env
                         impactSamples--
                     }
 
-                    // UI click / confirmation chime
                     if (chimeSamples > 0) {
                         val t = chimeSamples.toDouble() / sampleRate
                         val env = (chimeSamples.toDouble() / 2200.0).coerceAtMost(1.0)
@@ -200,7 +252,6 @@ class SoundEngine(private val context: Context) {
                         chimeSamples--
                     }
 
-                    // Delivery victory fanfare
                     if (fanfareSamples > 0) {
                         val elapsed = totalFanfare - fanfareSamples
                         val noteFreq = when {
@@ -224,6 +275,98 @@ class SoundEngine(private val context: Context) {
                     totalFanfare = fanfareSamples
                 }
                 track.write(pcm, 0, pcm.size)
+            }
+        }
+    }
+
+    fun playAkbarMechanic(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(akbarMechanicPool.next(), onCompleted)
+    }
+
+    fun playNaserReplyToAkbar(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(naserReplyPool.next(), onCompleted)
+    }
+
+    fun playNaserPothole(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(naserPotholePool.next(), onCompleted)
+    }
+
+    fun playNaserStart(onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(naserStartPool.next(), onCompleted)
+    }
+
+    private fun playVoiceClip(@RawRes resId: Int, onCompleted: (() -> Unit)? = null) {
+        if (!enabled) return
+        mainHandler.post {
+            synchronized(voiceLock) {
+                releaseVoicePlayerLocked()
+                val myToken = ++voiceToken
+                try {
+                    val mp = MediaPlayer.create(context.applicationContext, resId)
+                    if (mp == null) {
+                        isVoicePlaying = false
+                        return@post
+                    }
+                    mp.setVolume(1.0f, 1.0f)
+                    mp.setOnCompletionListener { player ->
+                        synchronized(voiceLock) {
+                            if (voicePlayer === player) {
+                                voicePlayer = null
+                                isVoicePlaying = false
+                            }
+                        }
+                        try {
+                            player.release()
+                        } catch (_: Throwable) {
+                        }
+                        if (myToken == voiceToken && enabled) {
+                            onCompleted?.invoke()
+                        }
+                    }
+                    mp.setOnErrorListener { player, _, _ ->
+                        synchronized(voiceLock) {
+                            if (voicePlayer === player) {
+                                voicePlayer = null
+                                isVoicePlaying = false
+                            }
+                        }
+                        try {
+                            player.release()
+                        } catch (_: Throwable) {
+                        }
+                        true
+                    }
+                    voicePlayer = mp
+                    isVoicePlaying = true
+                    mp.start()
+                } catch (_: Throwable) {
+                    isVoicePlaying = false
+                }
+            }
+        }
+    }
+
+    fun stopVoice() {
+        mainHandler.post {
+            synchronized(voiceLock) {
+                voiceToken++
+                releaseVoicePlayerLocked()
+            }
+        }
+    }
+
+    private fun releaseVoicePlayerLocked() {
+        isVoicePlaying = false
+        val existing = voicePlayer
+        voicePlayer = null
+        if (existing != null) {
+            try {
+                if (existing.isPlaying) existing.stop()
+            } catch (_: Throwable) {
+            }
+            try {
+                existing.release()
+            } catch (_: Throwable) {
             }
         }
     }
@@ -259,6 +402,8 @@ class SoundEngine(private val context: Context) {
 
     fun speakNaser(textFa: String) {
         if (!enabled) return
+        // Don't talk over real MP3 voice lines
+        if (isVoicePlaying) return
         if (ttsReady && faSupported) {
             try {
                 tts?.speak(textFa, TextToSpeech.QUEUE_FLUSH, null, "naser_line")
@@ -266,7 +411,6 @@ class SoundEngine(private val context: Context) {
                 playUiClick(high = true)
             }
         } else {
-            // Friendly short chime so comedic bubbles feel alive even when fa-IR TTS isn't installed
             playUiClick(high = true)
         }
     }
@@ -292,6 +436,7 @@ class SoundEngine(private val context: Context) {
     }
 
     fun release() {
+        stopVoice()
         scope.cancel()
         try {
             audioTrack?.stop()

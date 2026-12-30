@@ -1,6 +1,6 @@
 {
-  "name": "Naser Shoofer",
-  "description": "3D Iranian truck driving and cargo transportation simulator with Persian RTL interface, stylized landscapes, articulated truck physics, garage upgrades, and comedic driver Naser.",
+  "name": "ناصر شوفر ۲",
+  "description": "3D Iranian truck driving and cargo transportation simulator with Persian RTL interface, stylized landscapes, articulated truck physics, garage upgrades, and comedic drivers Naser & Akbar Mechanic.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -164,6 +164,8 @@ enum class UpgradeType(val titleFa: String, val descFa: String, val baseCost: In
 data class NaserDialogue(
     val textFa: String,
     val mood: NaserMood,
+    val speakerNameFa: String = "ناصر شوفر",
+    val isMechanic: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
 

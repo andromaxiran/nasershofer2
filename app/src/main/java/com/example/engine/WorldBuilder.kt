@@ -230,6 +230,17 @@ object WorldBuilder {
         // 6. Destination Warehouse & Delivery Terminal
         addCargoTerminal(m, RoadSpline.centerX(routeLength, seed), RoadSpline.elevationY(routeLength, seed), routeLength, isOrigin = false)
 
+        // 7. Visible cracked asphalt potholes along the route
+        val potholes = RoadSpline.potholesForRoute(routeLength, seed)
+        for (ph in potholes) {
+            val px = RoadSpline.centerX(ph.z, seed) + ph.laneOffset
+            val py = RoadSpline.elevationY(ph.z, seed)
+            // Outer worn asphalt rim + dark recessed pothole center + yellow/orange subtle hazard crack
+            m.addCylinder(px, py + 0.025f, ph.z, ph.radius * 1.18f, ph.radius * 1.12f, 0.05f, 12, 0xFF47434B.toInt(), 'Y', roughness = 0.95f, detailType = 2f)
+            m.addCylinder(px, py + 0.032f, ph.z, ph.radius * 0.86f, ph.radius * 0.82f, 0.055f, 12, 0xFF17151B.toInt(), 'Y', roughness = 0.98f)
+            m.addCylinder(px, py + 0.042f, ph.z, ph.radius * 0.55f, ph.radius * 0.50f, 0.045f, 10, 0xFF0E0C10.toInt(), 'Y', roughness = 1.0f)
+        }
+
         return WorldAssets(
             staticWorldMesh = m.uploadToGpu(),
             npcCarMesh = buildNpcCar(),

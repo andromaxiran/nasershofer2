@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -78,7 +79,8 @@ fun GarageScreen(
     onBack: () -> Unit,
     onSelectTab: (Int) -> Unit,
     onPurchaseUpgrade: (UpgradeType) -> Unit,
-    onSelectLivery: (TruckLivery) -> Unit
+    onSelectLivery: (TruckLivery) -> Unit,
+    onTalkToAkbar: () -> Unit
 ) {
     BackHandler { onBack() }
 
@@ -128,17 +130,42 @@ fun GarageScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 NaserComicBubble(dialogue = state.dialogue)
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(50.dp),
-                    color = NightPlum.copy(alpha = 0.65f)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "برای چرخاندن کامیون، انگشتت را روی صفحه بکش",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SandMuted,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50.dp),
+                        color = NightPlum.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            text = "برای چرخاندن کامیون، انگشتت را بکش",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SandMuted,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50.dp),
+                        color = Color(0xFF1E4E79).copy(alpha = 0.92f),
+                        onClick = onTalkToAkbar,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .border(1.dp, SaffronGold.copy(alpha = 0.6f), RoundedCornerShape(50.dp))
+                            .testTag("akbar_talk_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "صحبت با اکبر مکانیک",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmIvory
+                            )
+                        }
+                    }
                 }
             }
         }
