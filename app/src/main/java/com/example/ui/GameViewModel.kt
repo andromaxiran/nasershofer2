@@ -17,6 +17,7 @@ import com.example.data.NaserDialogue
 import com.example.data.NaserMood
 import com.example.data.PlayerProgress
 import com.example.data.RouteBiome
+import com.example.data.StorySlide
 import com.example.data.TruckLivery
 import com.example.data.UpgradeType
 import com.example.engine.NaserGLRenderer
@@ -35,6 +36,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val physics = TruckPhysicsEngine()
 
     val renderer: NaserGLRenderer = NaserGLRenderer(
+        context = application,
         physics = physics,
         onTick = ::syncFromEngine
     )
@@ -49,6 +51,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var dialogueClearAtMs = 0L
+    private var policeAlertClearAtMs = 0L
     private var completedHandled = false
     private var failedHandled = false
     private var lastPhaseObserved = DrivePhase.APPROACHING_PICKUP
@@ -64,10 +67,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun applyProgress(progress: PlayerProgress) {
         soundEngine.enabled = progress.soundEnabled
         soundEngine.musicEnabled = progress.musicEnabled
+        soundEngine.sfxVolume = progress.sfxVolume
+        soundEngine.voiceVolume = progress.voiceVolume
+        soundEngine.musicVolume = progress.musicVolume
+        soundEngine.vibrationEnabled = progress.vibrationEnabled
+        soundEngine.refreshVolumes()
         soundEngine.syncMusicPlayback()
         renderer.playerProgress = progress
         renderer.currentLiveryId = progress.activeLiveryId
-        _uiState.update { it.copy(progress = progress) }
+        _uiState.update {
+            it.copy(
+                progress = progress,
+                currentTrackNameFa = soundEngine.currentTrackTitleFa
+            )
+        }
     }
 
     private fun persist(progress: PlayerProgress) {
@@ -81,7 +94,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val inGameplay = state.screen == GameScreen.GAMEPLAY && !state.isPaused
 
-        // Update live procedural engine sound
         soundEngine.engineActive = inGameplay &&
             physics.phase != DrivePhase.COMPLETED &&
             physics.phase != DrivePhase.FAILED
@@ -91,13 +103,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         if (physics.lastBumpEvent) {
             soundEngine.playImpact()
-            soundEngine.playNaserBreakdown()
+            soundEngine.playNaserBreakdown(queueIfBusy = true)
             showDialogue(GameCatalog.bumpLines.random(), NaserMood.WORRIED)
         }
         if (physics.lastPotholeEvent) {
             soundEngine.playImpact()
             soundEngine.playNaserPothole()
             showDialogue(GameCatalog.potholeLines.random(), NaserMood.ANGRY)
+        }
+        if (physics.lastPoliceFineEvent) {
+            soundEngine.playImpact()
+            soundEngine.playNaserBreakdown(queueIfBusy = true)
+            policeAlertClearAtMs = System.currentTimeMillis() + 4500L
+            val fineText = "جریمه سرعت غیرمجاز پلیس راه: ۴۵۰,۰۰۰ تومان!"
+            _uiState.update { it.copy(policeFineAlertFa = fineText) }
+            showDialogue(GameCatalog.policeFineLines.random(), NaserMood.ANGRY)
+            val afterFine = state.progress.copy(
+                moneyTomans = (state.progress.moneyTomans - 450000).coerceAtLeast(0)
+            )
+            persist(afterFine)
         }
         if (physics.lastGearShiftEvent) {
             soundEngine.playGearShift()
@@ -123,17 +147,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             showDialogue(GameCatalog.nightLines.random(), NaserMood.HAPPY)
         }
 
-        // Phase transition cues
+        // Phase transition cues — wait cleanly for Rahman to finish before Naser's start voice plays!
         if (inGameplay && physics.phase != lastPhaseObserved) {
             lastPhaseObserved = physics.phase
             if (physics.phase == DrivePhase.HAULING) {
                 soundEngine.playCargoClang()
-                soundEngine.playNaserStart()
-                showDialogue(GameCatalog.startDriveLines.random(), NaserMood.PROUD)
+                soundEngine.playNaserStart(
+                    queueIfBusy = true,
+                    onStarted = {
+                        showDialogue(GameCatalog.startDriveLines.random(), NaserMood.PROUD)
+                    }
+                )
             }
         }
 
         val hud = physics.snapshotHud()
+        val latestProgress = _uiState.value.progress
         var newSummary = state.deliverySummary
         var newFailReason = state.failReasonFa
 
@@ -143,22 +172,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (contract != null) {
                 val integrityPct = (physics.cargoIntegrity * 100).toInt().coerceIn(0, 100)
                 val base = contract.rewardTomans
-                val integrityBonus = (base * 0.25f * physics.cargoIntegrity).toInt()
+                val integrityBonus = (base * 0.20f * physics.cargoIntegrity).toInt()
                 val timeLeftRatio = ((contract.timeLimitSec - physics.elapsedSec) / contract.timeLimitSec.toFloat()).coerceIn(0f, 1f)
-                val speedBonus = (base * 0.20f * timeLeftRatio).toInt()
+                val speedBonus = (base * 0.15f * timeLeftRatio).toInt()
                 val total = base + integrityBonus + speedBonus
                 val stars = when {
-                    integrityPct >= 88 && timeLeftRatio >= 0.22f -> 3
-                    integrityPct >= 65 -> 2
+                    integrityPct >= 88 && timeLeftRatio >= 0.20f -> 3
+                    integrityPct >= 62 -> 2
                     else -> 1
                 }
-                val xpGain = 90 + stars * 45
+                val xpGain = 110 + stars * 50
                 val verdict = GameCatalog.deliveryWinLines.random()
                 newSummary = DeliverySummary(
                     contractTitleFa = contract.titleFa,
                     baseReward = base,
                     integrityBonus = integrityBonus,
                     speedBonus = speedBonus,
+                    fineDeducted = physics.totalFinesTomans,
                     totalEarned = total,
                     xpGained = xpGain,
                     stars = stars,
@@ -167,36 +197,44 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 soundEngine.playFanfare()
                 showDialogue(verdict, NaserMood.LAUGHING, speak = true)
-                val updated = state.progress.copy(
-                    moneyTomans = state.progress.moneyTomans + total,
-                    xp = state.progress.xp + xpGain,
-                    completedContractIds = state.progress.completedContractIds + contract.id
+                val updated = latestProgress.copy(
+                    moneyTomans = latestProgress.moneyTomans + total,
+                    xp = latestProgress.xp + xpGain,
+                    completedContractIds = latestProgress.completedContractIds + contract.id
                 )
                 persist(updated)
             }
         } else if (inGameplay && physics.phase == DrivePhase.FAILED && !failedHandled) {
             failedHandled = true
-            newFailReason = if (physics.fuelPct <= 0.001f) {
-                "سوخت کامیون تمام شد! یادت باشه کنار پمپ‌بنزین توقف کنی."
-            } else {
-                "مهلت تحویل بار تمام شد! دفعه بعد یکم گاز بیشتری بده!"
+            newFailReason = when {
+                physics.truckHealthPct <= 0.04f ->
+                    "کامیون در تصادف آسیب جدی دید و از کار افتاد! با احتیاط بیشتر برون."
+                physics.fuelPct <= 0.001f ->
+                    "سوخت کامیون تمام شد! یادت باشه کنار پمپ‌بنزین توقف کنی."
+                else ->
+                    "مهلت تحویل بار تمام شد! دفعه بعد یکم گاز بیشتری بده!"
             }
             soundEngine.playImpact()
             showDialogue("ای داد بیداد! این بار دیگه جور درنیومد…", NaserMood.ANGRY, speak = true)
         }
 
-        val currentDialogue = if (state.dialogue != null && System.currentTimeMillis() > dialogueClearAtMs) {
+        val nowMs = System.currentTimeMillis()
+        val currentDialogue = if (state.dialogue != null && nowMs > dialogueClearAtMs) null else state.dialogue
+        val currentPoliceAlert = if (_uiState.value.policeFineAlertFa != null && nowMs > policeAlertClearAtMs) {
             null
         } else {
-            state.dialogue
+            _uiState.value.policeFineAlertFa
         }
 
         _uiState.update {
             it.copy(
                 hud = hud,
                 dialogue = currentDialogue,
+                policeFineAlertFa = currentPoliceAlert,
                 deliverySummary = newSummary,
-                failReasonFa = newFailReason
+                failReasonFa = newFailReason,
+                measuredFps = renderer.measuredFps,
+                currentTrackNameFa = soundEngine.currentTrackTitleFa
             )
         }
     }
@@ -244,6 +282,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun playStorySlideAudio(slide: StorySlide) {
+        soundEngine.playUiClick()
+        if (slide.isRahman) {
+            soundEngine.playRahman()
+        } else {
+            soundEngine.playNaserStart()
+        }
+    }
+
     fun navigateTo(screen: GameScreen) {
         soundEngine.playUiClick()
         soundEngine.stopVoice()
@@ -256,11 +303,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         } else if (screen == GameScreen.GARAGE) {
             soundEngine.engineActive = false
             triggerAkbarMechanicBanter()
+        } else if (screen == GameScreen.STORY) {
+            soundEngine.engineActive = false
+            playStorySlideAudio(GameCatalog.storySlides.first())
         }
         _uiState.update {
             it.copy(
                 screen = screen,
                 isPaused = false,
+                policeFineAlertFa = null,
                 deliverySummary = null,
                 failReasonFa = null
             )
@@ -287,11 +338,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 selectedContract = contract,
                 activeBiome = contract.biome,
                 isPaused = false,
+                policeFineAlertFa = null,
                 deliverySummary = null,
                 failReasonFa = null,
                 hud = physics.snapshotHud()
             )
         }
+        soundEngine.onContractStarted(_uiState.value.progress.autoShuffleMusic)
+        _uiState.update { it.copy(currentTrackNameFa = soundEngine.currentTrackTitleFa) }
         showDialogue(contract.comedyIntroFa, NaserMood.HAPPY)
         soundEngine.playNaserStart()
     }
@@ -351,6 +405,78 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.playUiClick()
         val updated = _uiState.value.progress.copy(steeringWheelMode = !_uiState.value.progress.steeringWheelMode)
         persist(updated)
+    }
+
+    fun openSettings(fromScreen: GameScreen) {
+        soundEngine.playUiClick()
+        renderer.currentScreen = GameScreen.SETTINGS
+        _uiState.update {
+            it.copy(
+                screen = GameScreen.SETTINGS,
+                settingsReturnScreen = fromScreen,
+                currentTrackNameFa = soundEngine.currentTrackTitleFa
+            )
+        }
+    }
+
+    fun closeSettings() {
+        soundEngine.playUiClick()
+        val returnScreen = _uiState.value.settingsReturnScreen
+        renderer.currentScreen = returnScreen
+        physics.isPaused = (returnScreen == GameScreen.GAMEPLAY)
+        _uiState.update {
+            it.copy(
+                screen = returnScreen,
+                isPaused = (returnScreen == GameScreen.GAMEPLAY)
+            )
+        }
+    }
+
+    fun updateSettings(transform: (PlayerProgress) -> PlayerProgress) {
+        val current = _uiState.value.progress
+        val updated = transform(current)
+        if (!updated.soundEnabled) soundEngine.stopVoice()
+        persist(updated)
+    }
+
+    fun nextRandomMusicTrack() {
+        soundEngine.playUiClick(high = true)
+        soundEngine.nextRandomTrack()
+        _uiState.update { it.copy(currentTrackNameFa = soundEngine.currentTrackTitleFa) }
+    }
+
+    fun resetSettingsToDefaults() {
+        soundEngine.playUiClick(high = true)
+        val p = _uiState.value.progress
+        val defaults = PlayerProgress()
+        persist(
+            p.copy(
+                soundEnabled = defaults.soundEnabled,
+                musicEnabled = defaults.musicEnabled,
+                steeringWheelMode = defaults.steeringWheelMode,
+                graphicsQuality = defaults.graphicsQuality,
+                reflectionsEnabled = defaults.reflectionsEnabled,
+                targetFps = defaults.targetFps,
+                cameraFovDeg = defaults.cameraFovDeg,
+                sfxVolume = defaults.sfxVolume,
+                voiceVolume = defaults.voiceVolume,
+                musicVolume = defaults.musicVolume,
+                autoShuffleMusic = defaults.autoShuffleMusic,
+                steerSensitivity = defaults.steerSensitivity,
+                vibrationEnabled = defaults.vibrationEnabled,
+                autoHeadlights = defaults.autoHeadlights,
+                showFpsCounter = defaults.showFpsCounter
+            )
+        )
+    }
+
+    fun resetAllProgress() {
+        soundEngine.playImpact()
+        val fresh = PlayerProgress()
+        applyProgress(fresh)
+        viewModelScope.launch {
+            repo.resetAll(fresh)
+        }
     }
 
     fun toggleHeadlights() {

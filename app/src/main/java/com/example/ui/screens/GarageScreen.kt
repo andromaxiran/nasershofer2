@@ -61,6 +61,7 @@ import com.example.data.UpgradeType
 import com.example.ui.components.BalanceChip
 import com.example.ui.components.NaserComicBubble
 import com.example.ui.components.formatTomans
+import java.util.Locale
 import com.example.ui.theme.ElevatedCardSurface
 import com.example.ui.theme.EmeraldOk
 import com.example.ui.theme.GarageCharcoal
@@ -277,8 +278,13 @@ fun GarageScreen(
                                             .height(48.dp)
                                             .testTag("upgrade_${type.name.lowercase()}")
                                     ) {
+                                        val costLabel = when {
+                                            isMax -> "حداکثر"
+                                            cost >= 1_000_000 -> "${String.format(Locale.US, "%.1f", cost / 1_000_000f)}M"
+                                            else -> "${cost / 1000}K"
+                                        }
                                         Text(
-                                            text = if (isMax) "حداکثر" else "${cost / 1000}K",
+                                            text = costLabel,
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                     }

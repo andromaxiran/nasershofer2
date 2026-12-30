@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +55,10 @@ import com.example.ui.theme.WarmIvory
 @Composable
 fun PauseOverlay(
     musicEnabled: Boolean,
+    currentTrackNameFa: String,
     onToggleMusic: () -> Unit,
+    onNextRandomTrack: () -> Unit,
+    onOpenSettings: () -> Unit,
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onExitToMenu: () -> Unit
@@ -100,6 +105,40 @@ fun PauseOverlay(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (musicEnabled) "موسیقی متن: روشن" else "موسیقی متن: خاموش",
+                        color = WarmIvory,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                OutlinedButton(
+                    onClick = onNextRandomTrack,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("pause_next_track_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        tint = PersianTurquoise
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "آهنگ رندوم بعدی (${currentTrackNameFa.ifBlank { "تصادفی" }})",
+                        color = WarmIvory,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("pause_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = SaffronGold
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "تنظیمات حرفه‌ای بازی",
                         color = WarmIvory,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -177,6 +216,9 @@ fun DeliveryCompleteOverlay(
                 RewardRow("کرایه پایه", formatTomans(summary.baseReward))
                 RewardRow("پاداش سلامت بار (${summary.cargoIntegrityPct}%)", "+ ${formatTomans(summary.integrityBonus)}")
                 RewardRow("پاداش سرعت تحویل", "+ ${formatTomans(summary.speedBonus)}")
+                if (summary.fineDeducted > 0) {
+                    RewardRow("جریمه پلیس راه (کسر شده)", "- ${formatTomans(summary.fineDeducted)}")
+                }
                 RewardRow("تجربه (XP)", "+ ${summary.xpGained}")
                 HorizontalDivider(color = WarmIvory.copy(alpha = 0.16f), modifier = Modifier.padding(vertical = 8.dp))
                 Row(

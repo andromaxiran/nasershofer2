@@ -13,4 +13,6 @@
     <string name="cd_lights_button">چراغ جلو</string>
     <string name="cd_sound_toggle">صدا</string>
     <string name="cd_music_toggle">موسیقی متن</string>
+    <string name="cd_settings_button">تنظیمات بازی</string>
+    <string name="cd_next_track">تعویض رندوم آهنگ</string>
 </resources>

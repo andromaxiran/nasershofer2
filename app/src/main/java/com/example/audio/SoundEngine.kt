@@ -28,14 +28,19 @@ import kotlin.math.sin
  * Shuffle-bag randomizer that guarantees every clip in the pool is played before repeating,
  * and never plays the same clip twice in a row across cycle boundaries.
  */
-private class NonRepeatingClipPool(@RawRes private val clips: List<Int>) {
-    private val queue = ArrayDeque<Int>()
-    private var lastPlayed: Int? = null
+private data class BgmTrack(
+    @RawRes val resId: Int,
+    val titleFa: String
+)
+
+private class NonRepeatingPool<T>(private val items: List<T>) {
+    private val queue = ArrayDeque<T>()
+    private var lastPlayed: T? = null
 
     @Synchronized
-    fun next(): Int {
+    fun next(): T {
         if (queue.isEmpty()) {
-            val shuffled = clips.shuffled().toMutableList()
+            val shuffled = items.shuffled().toMutableList()
             if (shuffled.size > 1 && shuffled.first() == lastPlayed) {
                 val swapIdx = (1 until shuffled.size).random()
                 val tmp = shuffled[0]
@@ -49,6 +54,8 @@ private class NonRepeatingClipPool(@RawRes private val clips: List<Int>) {
         return picked
     }
 }
+
+private typealias NonRepeatingClipPool = NonRepeatingPool<Int>
 
 /**
  * Procedural real-time truck sound synthesizer (diesel engine, turbo whine, dual-tone Iranian air horn,
@@ -68,13 +75,25 @@ class SoundEngine(private val context: Context) {
     private var voicePlayer: MediaPlayer? = null
     private val voiceLock = Any()
     private var voiceToken = 0L
+    private var pendingQueuedVoice: QueuedVoice? = null
+
+    private data class QueuedVoice(
+        @RawRes val resId: Int,
+        val onStarted: (() -> Unit)?,
+        val onCompleted: (() -> Unit)?
+    )
 
     private var bgmPlayer: MediaPlayer? = null
     private val bgmLock = Any()
     private var bgmToken = 0L
 
-    private val bgmPool = NonRepeatingClipPool(
-        listOf(R.raw.bgm_1, R.raw.bgm_2, R.raw.bgm_3, R.raw.bgm_4)
+    private val bgmPool = NonRepeatingPool(
+        listOf(
+            BgmTrack(R.raw.bgm_1, "ترک ۱: جاده طلایی"),
+            BgmTrack(R.raw.bgm_2, "ترک ۲: ریتم کویر"),
+            BgmTrack(R.raw.bgm_3, "ترک ۳: سرعت ایرانی"),
+            BgmTrack(R.raw.bgm_4, "ترک ۴: گردنه سالار")
+        )
     )
 
     private val akbarMechanicPool = NonRepeatingClipPool(
@@ -109,6 +128,11 @@ class SoundEngine(private val context: Context) {
 
     @Volatile var enabled = true
     @Volatile var musicEnabled = true
+    @Volatile var sfxVolume = 0.85f
+    @Volatile var voiceVolume = 1.0f
+    @Volatile var musicVolume = 0.55f
+    @Volatile var vibrationEnabled = true
+    @Volatile var currentTrackTitleFa = "ترک ۱: جاده طلایی"
     @Volatile var appForeground = true
     @Volatile var engineActive = false
     @Volatile var rpmRatio = 0.2f
@@ -288,7 +312,8 @@ class SoundEngine(private val context: Context) {
                         totalFanfare = 0
                     }
 
-                    val clamped = (s.coerceIn(-0.95, 0.95) * 32767.0).toInt()
+                    val sScaled = s * sfxVolume.coerceIn(0f, 1f).toDouble()
+                    val clamped = (sScaled.coerceIn(-0.95, 0.95) * 32767.0).toInt()
                     pcm[i] = clamped.toShort()
                 }
                 if (fanfareSamples > 0 && totalFanfare == 0) {
@@ -300,98 +325,139 @@ class SoundEngine(private val context: Context) {
     }
 
     fun playAkbarMechanic(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(akbarMechanicPool.next(), onCompleted)
+        playVoiceClip(akbarMechanicPool.next(), onCompleted = onCompleted)
     }
 
     fun playNaserReplyToAkbar(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(naserReplyPool.next(), onCompleted)
+        playVoiceClip(naserReplyPool.next(), onCompleted = onCompleted)
     }
 
     fun playNaserPothole(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(naserPotholePool.next(), onCompleted)
+        playVoiceClip(naserPotholePool.next(), onCompleted = onCompleted)
     }
 
-    fun playNaserStart(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(naserStartPool.next(), onCompleted)
+    fun playNaserStart(
+        queueIfBusy: Boolean = false,
+        onStarted: (() -> Unit)? = null,
+        onCompleted: (() -> Unit)? = null
+    ) {
+        playVoiceClip(
+            resId = naserStartPool.next(),
+            queueIfBusy = queueIfBusy,
+            onStarted = onStarted,
+            onCompleted = onCompleted
+        )
     }
 
     fun playRahman(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(rahmanPool.next(), onCompleted)
+        playVoiceClip(rahmanPool.next(), onCompleted = onCompleted)
     }
 
-    fun playNaserBreakdown(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(R.raw.event_breakdown, onCompleted)
+    fun playNaserBreakdown(queueIfBusy: Boolean = false, onCompleted: (() -> Unit)? = null) {
+        playVoiceClip(R.raw.event_breakdown, queueIfBusy = queueIfBusy, onCompleted = onCompleted)
     }
 
     fun playNaserLowFuel(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(R.raw.event_low_fuel, onCompleted)
+        playVoiceClip(R.raw.event_low_fuel, queueIfBusy = true, onCompleted = onCompleted)
     }
 
     fun playNaserNight(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(R.raw.event_night, onCompleted)
+        playVoiceClip(R.raw.event_night, queueIfBusy = true, onCompleted = onCompleted)
     }
 
     fun playNaserBrake(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(R.raw.event_brake, onCompleted)
+        playVoiceClip(R.raw.event_brake, queueIfBusy = true, onCompleted = onCompleted)
     }
 
     fun playNaserHighSpeed(onCompleted: (() -> Unit)? = null) {
-        playVoiceClip(R.raw.event_high_speed, onCompleted)
+        playVoiceClip(R.raw.event_high_speed, queueIfBusy = true, onCompleted = onCompleted)
     }
 
-    private fun playVoiceClip(@RawRes resId: Int, onCompleted: (() -> Unit)? = null) {
+    private fun playVoiceClip(
+        @RawRes resId: Int,
+        queueIfBusy: Boolean = false,
+        onStarted: (() -> Unit)? = null,
+        onCompleted: (() -> Unit)? = null
+    ) {
         if (!enabled || !appForeground) return
         mainHandler.post {
             synchronized(voiceLock) {
-                releaseVoicePlayerLocked()
-                val myToken = ++voiceToken
-                try {
-                    val mp = MediaPlayer.create(context.applicationContext, resId)
-                    if (mp == null) {
+                if (queueIfBusy && isVoicePlaying) {
+                    pendingQueuedVoice = QueuedVoice(resId, onStarted, onCompleted)
+                    return@post
+                }
+                pendingQueuedVoice = null
+                startVoiceClipLocked(resId, onStarted, onCompleted)
+            }
+        }
+    }
+
+    private fun startVoiceClipLocked(
+        @RawRes resId: Int,
+        onStarted: (() -> Unit)?,
+        onCompleted: (() -> Unit)?
+    ) {
+        releaseVoicePlayerLocked()
+        val myToken = ++voiceToken
+        try {
+            val mp = MediaPlayer.create(context.applicationContext, resId)
+            if (mp == null) {
+                isVoicePlaying = false
+                updateBgmDuckLocked()
+                return
+            }
+            val vVol = voiceVolume.coerceIn(0f, 1f)
+            mp.setVolume(vVol, vVol)
+            mp.setOnCompletionListener { player ->
+                var nextQueued: QueuedVoice? = null
+                synchronized(voiceLock) {
+                    if (voicePlayer === player) {
+                        voicePlayer = null
                         isVoicePlaying = false
-                        updateBgmDuckLocked()
-                        return@post
                     }
-                    mp.setVolume(1.0f, 1.0f)
-                    mp.setOnCompletionListener { player ->
-                        synchronized(voiceLock) {
-                            if (voicePlayer === player) {
-                                voicePlayer = null
-                                isVoicePlaying = false
-                            }
-                        }
-                        updateBgmDuckLocked()
-                        try {
-                            player.release()
-                        } catch (_: Throwable) {
-                        }
-                        if (myToken == voiceToken && enabled) {
-                            onCompleted?.invoke()
-                        }
+                    if (myToken == voiceToken && enabled && appForeground) {
+                        nextQueued = pendingQueuedVoice
+                        pendingQueuedVoice = null
                     }
-                    mp.setOnErrorListener { player, _, _ ->
-                        synchronized(voiceLock) {
-                            if (voicePlayer === player) {
-                                voicePlayer = null
-                                isVoicePlaying = false
-                            }
-                        }
-                        updateBgmDuckLocked()
-                        try {
-                            player.release()
-                        } catch (_: Throwable) {
-                        }
-                        true
-                    }
-                    voicePlayer = mp
-                    isVoicePlaying = true
-                    updateBgmDuckLocked()
-                    mp.start()
+                }
+                updateBgmDuckLocked()
+                try {
+                    player.release()
                 } catch (_: Throwable) {
-                    isVoicePlaying = false
-                    updateBgmDuckLocked()
+                }
+                if (myToken == voiceToken && enabled) {
+                    onCompleted?.invoke()
+                    nextQueued?.let { q ->
+                        synchronized(voiceLock) {
+                            startVoiceClipLocked(q.resId, q.onStarted, q.onCompleted)
+                        }
+                    }
                 }
             }
+            mp.setOnErrorListener { player, _, _ ->
+                synchronized(voiceLock) {
+                    if (voicePlayer === player) {
+                        voicePlayer = null
+                        isVoicePlaying = false
+                    }
+                    pendingQueuedVoice = null
+                }
+                updateBgmDuckLocked()
+                try {
+                    player.release()
+                } catch (_: Throwable) {
+                }
+                true
+            }
+            voicePlayer = mp
+            isVoicePlaying = true
+            updateBgmDuckLocked()
+            mp.start()
+            onStarted?.invoke()
+        } catch (_: Throwable) {
+            isVoicePlaying = false
+            pendingQueuedVoice = null
+            updateBgmDuckLocked()
         }
     }
 
@@ -399,6 +465,7 @@ class SoundEngine(private val context: Context) {
         mainHandler.post {
             synchronized(voiceLock) {
                 voiceToken++
+                pendingQueuedVoice = null
                 releaseVoicePlayerLocked()
             }
             updateBgmDuckLocked()
@@ -450,12 +517,49 @@ class SoundEngine(private val context: Context) {
         }
     }
 
+    fun nextRandomTrack() {
+        mainHandler.post {
+            synchronized(bgmLock) {
+                bgmToken++
+                releaseBgmPlayerLocked()
+                if (enabled && musicEnabled && appForeground) {
+                    startNextBgmLocked()
+                } else {
+                    currentTrackTitleFa = bgmPool.next().titleFa
+                }
+            }
+        }
+    }
+
+    fun onContractStarted(autoShuffle: Boolean) {
+        if (autoShuffle && enabled && musicEnabled && appForeground) {
+            nextRandomTrack()
+        }
+    }
+
+    fun refreshVolumes() {
+        mainHandler.post {
+            synchronized(bgmLock) {
+                bgmPlayer?.let { updateBgmVolumeLocked(it) }
+            }
+            synchronized(voiceLock) {
+                val v = voiceVolume.coerceIn(0f, 1f)
+                try {
+                    voicePlayer?.setVolume(v, v)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     private fun startNextBgmLocked() {
         if (!enabled || !musicEnabled || !appForeground) return
         releaseBgmPlayerLocked()
         val myToken = ++bgmToken
         try {
-            val mp = MediaPlayer.create(context.applicationContext, bgmPool.next()) ?: return
+            val picked = bgmPool.next()
+            currentTrackTitleFa = picked.titleFa
+            val mp = MediaPlayer.create(context.applicationContext, picked.resId) ?: return
             updateBgmVolumeLocked(mp)
             mp.setOnCompletionListener { player ->
                 synchronized(bgmLock) {
@@ -497,7 +601,8 @@ class SoundEngine(private val context: Context) {
     }
 
     private fun updateBgmVolumeLocked(player: MediaPlayer) {
-        val vol = if (isVoicePlaying) 0.09f else 0.28f
+        val base = musicVolume.coerceIn(0f, 1f) * 0.56f
+        val vol = if (isVoicePlaying) base * 0.28f else base
         try {
             player.setVolume(vol, vol)
         } catch (_: Throwable) {
@@ -564,6 +669,7 @@ class SoundEngine(private val context: Context) {
     }
 
     private fun vibrate(ms: Long) {
+        if (!enabled || !vibrationEnabled) return
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = context.getSystemService(VibratorManager::class.java)

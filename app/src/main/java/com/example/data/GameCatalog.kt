@@ -4,11 +4,11 @@ object GameCatalog {
 
     val liveries: List<TruckLivery> = listOf(
         TruckLivery("saffron_classic", "نارنجی زعفرانی", 0xFFE87A14.toInt(), 0xFF14B8A6.toInt(), 0),
-        TruckLivery("turquoise_yazd", "فیروزه‌ای یزد", 0xFF0E9F9A.toInt(), 0xFFFFC845.toInt(), 90000),
-        TruckLivery("crimson_tabriz", "زرشکی تبریز", 0xFFB8293D.toInt(), 0xFFF4EFE6.toInt(), 120000),
-        TruckLivery("lapis_isfahan", "لاجوردی اصفهان", 0xFF1D4E89.toInt(), 0xFFFFA62B.toInt(), 145000),
-        TruckLivery("emerald_caspian", "سبز کاسپین", 0xFF1B7F5C.toInt(), 0xFFEAE2B7.toInt(), 160000),
-        TruckLivery("obsidian_gold", "مشکی سلطنتی", 0xFF23222E.toInt(), 0xFFFFBE2E.toInt(), 240000)
+        TruckLivery("turquoise_yazd", "فیروزه‌ای یزد", 0xFF0E9F9A.toInt(), 0xFFFFC845.toInt(), 2500000),
+        TruckLivery("crimson_tabriz", "زرشکی تبریز", 0xFFB8293D.toInt(), 0xFFF4EFE6.toInt(), 3800000),
+        TruckLivery("lapis_isfahan", "لاجوردی اصفهان", 0xFF1D4E89.toInt(), 0xFFFFA62B.toInt(), 4600000),
+        TruckLivery("emerald_caspian", "سبز کاسپین", 0xFF1B7F5C.toInt(), 0xFFEAE2B7.toInt(), 5400000),
+        TruckLivery("obsidian_gold", "مشکی سلطنتی", 0xFF23222E.toInt(), 0xFFFFBE2E.toInt(), 7500000)
     )
 
     val contracts: List<CargoContract> = listOf(
@@ -19,26 +19,12 @@ object GameCatalog {
             originFa = "معدن خرم‌آباد",
             destinationFa = "پروژه پل زاگرس",
             biome = RouteBiome.ZAGROS_PASS,
-            routeLengthMeters = 520f,
+            routeLengthMeters = 1450f,
             weightTons = 22,
-            rewardTomans = 95000,
-            timeLimitSec = 140,
+            rewardTomans = 5000000,
+            timeLimitSec = 230,
             difficultyStars = 1,
-            comedyIntroFa = "یا علی! بار شن آماده است، فقط تند نرو توی پیچ که نصفش بریزه تو کوه!"
-        ),
-        CargoContract(
-            id = "c_steel_isfahan",
-            titleFa = "تیرآهن سنگین ذوب‌آهن",
-            cargoType = CargoType.STEEL,
-            originFa = "ترمینال اصفهان",
-            destinationFa = "سوله صنعتی کاشان",
-            biome = RouteBiome.ISFAHAN_TERMINAL,
-            routeLengthMeters = 640f,
-            weightTons = 34,
-            rewardTomans = 145000,
-            timeLimitSec = 160,
-            difficultyStars = 2,
-            comedyIntroFa = "این تیرآهنا سنگین‌تر از قسطای عقب‌افتاده‌ی منن! گاز بده بریم!"
+            comedyIntroFa = "یا علی! بار شن آماده است، فقط حواست به پلیس راه و چاله‌ها باشه!"
         ),
         CargoContract(
             id = "c_agri_shiraz",
@@ -47,40 +33,26 @@ object GameCatalog {
             originFa = "باغستان شیراز",
             destinationFa = "میدان بار مرودشت",
             biome = RouteBiome.SHIRAZ_VILLAGE,
-            routeLengthMeters = 580f,
+            routeLengthMeters = 1680f,
             weightTons = 16,
-            rewardTomans = 115000,
-            timeLimitSec = 135,
+            rewardTomans = 5800000,
+            timeLimitSec = 250,
             difficultyStars = 1,
             comedyIntroFa = "پرتقال و هندوانه داریم! اگه سالم برسونی یه هندونه هم مهمون خودم!"
         ),
         CargoContract(
-            id = "c_container_kavir",
-            titleFa = "کانتینر ترانزیتی بندرعباس",
-            cargoType = CargoType.CONTAINER,
-            originFa = "ایستگاه یزد",
-            destinationFa = "انبار مرکزی کویر",
-            biome = RouteBiome.KAVIR_DESERT,
-            routeLengthMeters = 740f,
-            weightTons = 28,
-            rewardTomans = 175000,
-            timeLimitSec = 170,
+            id = "c_steel_isfahan",
+            titleFa = "تیرآهن سنگین ذوب‌آهن",
+            cargoType = CargoType.STEEL,
+            originFa = "ترمینال اصفهان",
+            destinationFa = "سوله صنعتی کاشان",
+            biome = RouteBiome.ISFAHAN_TERMINAL,
+            routeLengthMeters = 1950f,
+            weightTons = 34,
+            rewardTomans = 6900000,
+            timeLimitSec = 280,
             difficultyStars = 2,
-            comedyIntroFa = "آفتاب کویر داغه اما کولر سالار ما که مثل یخچال کار می‌کنه… تقریباً!"
-        ),
-        CargoContract(
-            id = "c_timber_caspian",
-            titleFa = "الوار جنگلی برای کارگاه نجاری",
-            cargoType = CargoType.TIMBER,
-            originFa = "پایانه جنگلی رشت",
-            destinationFa = "کارخانه چوب لاهیجان",
-            biome = RouteBiome.CASPIAN_FOREST,
-            routeLengthMeters = 680f,
-            weightTons = 25,
-            rewardTomans = 160000,
-            timeLimitSec = 155,
-            difficultyStars = 2,
-            comedyIntroFa = "بوی بارون و جنگل شمال اومد! فقط چوب‌ها رو با ترمز ناگهانی پرت نکن تو کابین!"
+            comedyIntroFa = "این تیرآهنا سنگین‌تر از قسطای عقب‌افتاده‌ی منن! با احتیاط گاز بده!"
         ),
         CargoContract(
             id = "c_cement_isfahan",
@@ -89,12 +61,40 @@ object GameCatalog {
             originFa = "کارخانه سیمان سپاهان",
             destinationFa = "ترمینال مرکزی",
             biome = RouteBiome.ISFAHAN_TERMINAL,
-            routeLengthMeters = 660f,
+            routeLengthMeters = 2100f,
             weightTons = 32,
-            rewardTomans = 158000,
-            timeLimitSec = 165,
+            rewardTomans = 7500000,
+            timeLimitSec = 300,
             difficultyStars = 2,
-            comedyIntroFa = "این سیمان‌ها به قدری خشکن که اگه آب بخورن، کامیونم تبدیل به مجسمه می‌شه!"
+            comedyIntroFa = "این سیمان‌ها به قدری خشکن که اگه آب بخورن، کامیونم مجسمه می‌شه!"
+        ),
+        CargoContract(
+            id = "c_timber_caspian",
+            titleFa = "الوار جنگلی برای کارگاه نجاری",
+            cargoType = CargoType.TIMBER,
+            originFa = "پایانه جنگلی رشت",
+            destinationFa = "کارخانه چوب لاهیجان",
+            biome = RouteBiome.CASPIAN_FOREST,
+            routeLengthMeters = 2280f,
+            weightTons = 25,
+            rewardTomans = 8400000,
+            timeLimitSec = 320,
+            difficultyStars = 2,
+            comedyIntroFa = "بوی بارون و جنگل شمال اومد! فقط چوب‌ها رو با تصادف پرت نکن تو کابین!"
+        ),
+        CargoContract(
+            id = "c_container_kavir",
+            titleFa = "کانتینر ترانزیتی بندرعباس",
+            cargoType = CargoType.CONTAINER,
+            originFa = "ایستگاه یزد",
+            destinationFa = "انبار مرکزی کویر",
+            biome = RouteBiome.KAVIR_DESERT,
+            routeLengthMeters = 2520f,
+            weightTons = 28,
+            rewardTomans = 9600000,
+            timeLimitSec = 350,
+            difficultyStars = 2,
+            comedyIntroFa = "آفتاب کویر داغه اما کرایه ۹ میلیونی آدمو سر حال میاره!"
         ),
         CargoContract(
             id = "c_gravel_zagros",
@@ -103,12 +103,12 @@ object GameCatalog {
             originFa = "سنگ‌شکن ایلام",
             destinationFa = "ایستگاه راهداری",
             biome = RouteBiome.ZAGROS_PASS,
-            routeLengthMeters = 780f,
+            routeLengthMeters = 2780f,
             weightTons = 36,
-            rewardTomans = 205000,
-            timeLimitSec = 185,
+            rewardTomans = 11200000,
+            timeLimitSec = 380,
             difficultyStars = 3,
-            comedyIntroFa = "گردنه زاگرس شوخی نداره رفیق! دست به فرمان باش، ناصر هوای بارو داره!"
+            comedyIntroFa = "گردنه زاگرس شوخی نداره رفیق! سرعتتو پیش پلیس کم کن جریمه نشیم!"
         ),
         CargoContract(
             id = "c_construction_kavir",
@@ -117,12 +117,12 @@ object GameCatalog {
             originFa = "پایانه سمنان",
             destinationFa = "پروژه بزرگراه شرق",
             biome = RouteBiome.KAVIR_DESERT,
-            routeLengthMeters = 820f,
+            routeLengthMeters = 2950f,
             weightTons = 38,
-            rewardTomans = 230000,
-            timeLimitSec = 195,
+            rewardTomans = 12800000,
+            timeLimitSec = 400,
             difficultyStars = 3,
-            comedyIntroFa = "میکسر و ژنراتور بار زدیم! یه دست‌انداز کوچیک، یه سکته‌ی بزرگ!"
+            comedyIntroFa = "میکسر و ژنراتور بار زدیم! تو این مسافت طولانی حواست به باک هم باشه!"
         ),
         CargoContract(
             id = "c_machinery_caspian",
@@ -131,12 +131,45 @@ object GameCatalog {
             originFa = "بندر انزلی",
             destinationFa = "نیروگاه مرکزی",
             biome = RouteBiome.CASPIAN_FOREST,
-            routeLengthMeters = 880f,
+            routeLengthMeters = 3200f,
             weightTons = 42,
-            rewardTomans = 285000,
-            timeLimitSec = 215,
+            rewardTomans = 14800000,
+            timeLimitSec = 430,
             difficultyStars = 3,
-            comedyIntroFa = "این ماشین‌آلات اندازه قیمت کل کوچه ما می‌ارزه! آروم و باکلاس برون!"
+            comedyIntroFa = "این ماشین‌آلات ۱۴ میلیونی اندازه کل کوچه ما می‌ارزه! آروم برون!"
+        )
+    )
+
+    val storySlides: List<StorySlide> = listOf(
+        StorySlide(
+            chapterTitleFa = "فصل اول: خاور خسته، شوفرِ سرحال!",
+            sceneImageIndex = 0,
+            speakerFa = "ناصر شوفر",
+            roleBadgeFa = "راننده پایه یک",
+            dialogueFa = "باز این پرایدا و نیسان‌ آبی‌ها وسط جاده سبقت می‌گیرن! چایی‌م رو داشبرد یخ کرد، یه بار نون‌دار پیدا نشه قسط‌های این خاور بنز رو بدیم؟"
+        ),
+        StorySlide(
+            chapterTitleFa = "فصل دوم: زنگِ خوش‌خبر از ترمینال",
+            sceneImageIndex = 1,
+            speakerFa = "رحمان (مسئول باربری)",
+            roleBadgeFa = "انبار مرکزی",
+            dialogueFa = "سلام ناصر پهلون! بیا پایانه که بارهای ۵ تا ۱۵ میلیون تومانی رو برات کنار گذاشتم؛ از شن زاگرس تا توربین شمال!",
+            isRahman = true
+        ),
+        StorySlide(
+            chapterTitleFa = "فصل سوم: شرط و شروط رحمان خان",
+            sceneImageIndex = 1,
+            speakerFa = "رحمان (مسئول باربری)",
+            roleBadgeFa = "بارنامه و ترازو",
+            dialogueFa = "فقط یادت باشه مسیرها طولانی‌تر شده! هم مراقب ماشین‌های جاده باش نزنی بهشون، هم سرِ پست پلیس راه پات رو بذار رو ترمز وگرنه جریمه می‌شی!",
+            isRahman = true
+        ),
+        StorySlide(
+            chapterTitleFa = "فصل چهارم: قول مردانه‌ی ناصر",
+            sceneImageIndex = 0,
+            speakerFa = "ناصر شوفر",
+            roleBadgeFa = "سلطان جاده",
+            dialogueFa = "خیالت تخت رحمان خان! چشم‌زخم رو آویزون کردم، عکس برج آزادی هم رو داشبرده! الان می‌رم بار رو می‌بندم و با اکبر مکانیکم هماهنگ می‌کنم، بزن بریم!"
         )
     )
 
@@ -154,14 +187,19 @@ object GameCatalog {
     )
 
     val bumpLines = listOf(
-        "ای وای! سیبیلم لرزید! آروم‌تر برون!",
-        "اوه اوه! بار رو تکون دادی، الان صاحبش غش می‌کنه!",
-        "یا حضرت جاده! این چه گاردریلی بود؟",
-        "چرخ‌ها جیغ زدن! یه کم با لطافت بپیچ!"
+        "ای وای! سیبیلم لرزید! تصادف کردیم!",
+        "اوه اوه! سپر داغون شد و بار تکون خورد!",
+        "یا حضرت جاده! حواست به ترافیک باشه!",
+        "بزن کنار! یه کم با لطافت و فاصله برون!"
+    )
+
+    val policeFineLines = listOf(
+        "ای داد! دوربین پلیس راه مچمونو گرفت! ۴۵۰ هزار تومان جریمه!",
+        "نگفتم سر پست پلیس سرعتتو کم کن؟ قبض جریمه اومد تو حساب!"
     )
 
     val pickupLines = listOf(
-        "چشم‌به‌هم بزنی بارگیـری تمومه! یه بررسی فنی بزنم…",
+        "چشم‌به‌هم بزنی بارگیری تمومه! یه بررسی فنی بزنم…",
         "طناب‌ها محکمه، بسم‌الله بریم جاده!",
         "بار درجه یکه، حالا نوبت هنر رانندگیه!"
     )
@@ -173,7 +211,7 @@ object GameCatalog {
 
     val deliveryWinLines = listOf(
         "دمت گرم رفیق! بار سالم و سرحال رسید، چایی می‌چسبه!",
-        "ناصر شوفر هیچ‌وقت ناامید نمی‌کنه! پولش اومد تو حساب!",
+        "ناصر شوفر هیچ‌وقت ناامید نمی‌کنه! میلیون‌ها تومان اومد تو حساب!",
         "شاهکار بود! حتی یه دونه پیچ هم از جای خودش تکون نخورد!"
     )
 

@@ -1,12 +1,15 @@
 package com.example.engine
 
+import android.content.Context
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.data.CameraMode
 import com.example.data.CargoType
+import com.example.data.DrivePhase
 import com.example.data.GameCatalog
 import com.example.data.GameScreen
+import com.example.data.GraphicsQuality
 import com.example.data.PlayerProgress
 import com.example.data.RouteBiome
 import java.nio.ByteBuffer
@@ -14,10 +17,12 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 class NaserGLRenderer(
+    context: Context,
     val physics: TruckPhysicsEngine,
     private val onTick: () -> Unit
 ) : GLSurfaceView.Renderer {
@@ -27,12 +32,16 @@ class NaserGLRenderer(
     @Volatile var currentCargoType: CargoType = CargoType.SAND
     @Volatile var currentLiveryId: String = "saffron_classic"
     @Volatile var playerProgress: PlayerProgress = PlayerProgress()
-    @Volatile var routeLengthMeters: Float = 560f
+    @Volatile var routeLengthMeters: Float = 1450f
     @Volatile var garageOrbitOffsetDeg: Float = 0f
+    @Volatile var measuredFps: Int = 60
+
+    private val signTextureCache = SignTextureCache(context.applicationContext)
 
     private var worldProgram = 0
     private var skyProgram = 0
     private var particleProgram = 0
+    private var texturedProgram = 0
 
     private var truckAssets: TruckAssets? = null
     private var worldAssets: WorldAssets? = null
@@ -58,12 +67,34 @@ class NaserGLRenderer(
     private var lookZ = 10f
     private var lastFrameNs = System.nanoTime()
     private var hudAccum = 0f
+    private var surfaceWidth = 1
+    private var surfaceHeight = 1
+    private var lastAppliedFov = -1f
+    private var fpsAccumTime = 0f
+    private var fpsFrameCount = 0
 
     // Particle dynamic buffer
-    private val particleFloats = FloatArray(48 * 8) // x,y,z,size,r,g,b,a
+    private val particleFloats = FloatArray(64 * 8) // x,y,z,size,r,g,b,a
     private val particleBuffer: FloatBuffer = ByteBuffer.allocateDirect(particleFloats.size * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
+
+    // Unit quad facing -Z (toward approaching player) with unmirrored RTL UVs (+X is left on screen)
+    private val signQuadFloats = floatArrayOf(
+        +0.5f, +0.5f, 0f, 0f, 0f,
+        +0.5f, -0.5f, 0f, 0f, 1f,
+        -0.5f, -0.5f, 0f, 1f, 1f,
+        +0.5f, +0.5f, 0f, 0f, 0f,
+        -0.5f, -0.5f, 0f, 1f, 1f,
+        -0.5f, +0.5f, 0f, 1f, 0f
+    )
+    private val signQuadBuffer: FloatBuffer = ByteBuffer.allocateDirect(signQuadFloats.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(signQuadFloats)
+            position(0)
+        }
 
     // Cached shader locations
     private var uMVP = 0; private var uModel = 0; private var uNormalMat = 0
@@ -72,13 +103,21 @@ class NaserGLRenderer(
     private var uFogDensity = 0; private var uTime = 0
     private var uHeadlightPos = 0; private var uHeadlightDir = 0; private var uHeadlightOn = 0
     private var uTintColor = 0; private var uTintMix = 0
+    private var uTruckShadowPos = 0; private var uTruckShadowSC = 0
+    private var uTrailerShadowPos = 0; private var uTrailerShadowSC = 0
+    private var uQualityLevel = 0; private var uReflectionsOn = 0
     private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aMat = 0
 
     private var skyVPNoTrans = 0; private var skyTop = 0; private var skyMid = 0
-    private var skyHorizon = 0; private var skySunDir = 0; private var skySunCol = 0; private var skyTime = 0
+    private var skyHorizon = 0; private var skySunDir = 0; private var skySunCol = 0
+    private var skyTime = 0; private var skyQualityLevel = 0
     private var skyPos = 0
 
     private var pVP = 0; private var pPos = 0; private var pSize = 0; private var pCol = 0
+
+    private var tMVP = 0; private var tModel = 0; private var tTex = 0
+    private var tCamPos = 0; private var tFogCol = 0; private var tFogDensity = 0
+    private var tPos = 0; private var tUv = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -88,9 +127,11 @@ class NaserGLRenderer(
         worldProgram = GameShaders.compileWorldProgram()
         skyProgram = GameShaders.compileSkyProgram()
         particleProgram = GameShaders.compileParticleProgram()
+        texturedProgram = GameShaders.compileTexturedProgram()
 
         cacheLocations()
 
+        signTextureCache.initTextures()
         truckAssets = TruckMeshFactory.buildAll()
         rebuildWorldIfNeeded()
         lastFrameNs = System.nanoTime()
@@ -113,6 +154,12 @@ class NaserGLRenderer(
         uHeadlightOn = GLES20.glGetUniformLocation(worldProgram, "uHeadlightOn")
         uTintColor = GLES20.glGetUniformLocation(worldProgram, "uTintColor")
         uTintMix = GLES20.glGetUniformLocation(worldProgram, "uTintMix")
+        uTruckShadowPos = GLES20.glGetUniformLocation(worldProgram, "uTruckShadowPos")
+        uTruckShadowSC = GLES20.glGetUniformLocation(worldProgram, "uTruckShadowSC")
+        uTrailerShadowPos = GLES20.glGetUniformLocation(worldProgram, "uTrailerShadowPos")
+        uTrailerShadowSC = GLES20.glGetUniformLocation(worldProgram, "uTrailerShadowSC")
+        uQualityLevel = GLES20.glGetUniformLocation(worldProgram, "uQualityLevel")
+        uReflectionsOn = GLES20.glGetUniformLocation(worldProgram, "uReflectionsOn")
         aPos = GLES20.glGetAttribLocation(worldProgram, "aPos")
         aNormal = GLES20.glGetAttribLocation(worldProgram, "aNormal")
         aColor = GLES20.glGetAttribLocation(worldProgram, "aColor")
@@ -125,12 +172,22 @@ class NaserGLRenderer(
         skySunDir = GLES20.glGetUniformLocation(skyProgram, "uSunDir")
         skySunCol = GLES20.glGetUniformLocation(skyProgram, "uSunColor")
         skyTime = GLES20.glGetUniformLocation(skyProgram, "uTime")
+        skyQualityLevel = GLES20.glGetUniformLocation(skyProgram, "uQualityLevel")
         skyPos = GLES20.glGetAttribLocation(skyProgram, "aPos")
 
         pVP = GLES20.glGetUniformLocation(particleProgram, "uVP")
         pPos = GLES20.glGetAttribLocation(particleProgram, "aPos")
         pSize = GLES20.glGetAttribLocation(particleProgram, "aSize")
         pCol = GLES20.glGetAttribLocation(particleProgram, "aColor")
+
+        tMVP = GLES20.glGetUniformLocation(texturedProgram, "uMVP")
+        tModel = GLES20.glGetUniformLocation(texturedProgram, "uModel")
+        tTex = GLES20.glGetUniformLocation(texturedProgram, "uTex")
+        tCamPos = GLES20.glGetUniformLocation(texturedProgram, "uCamPos")
+        tFogCol = GLES20.glGetUniformLocation(texturedProgram, "uFogColor")
+        tFogDensity = GLES20.glGetUniformLocation(texturedProgram, "uFogDensity")
+        tPos = GLES20.glGetAttribLocation(texturedProgram, "aPos")
+        tUv = GLES20.glGetAttribLocation(texturedProgram, "aUv")
     }
 
     private fun rebuildWorldIfNeeded() {
@@ -143,16 +200,38 @@ class NaserGLRenderer(
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        GLES20.glViewport(0, 0, width, height)
-        val aspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, if (aspect < 0.8f) 60f else 54f, aspect, 0.25f, 520f)
+        surfaceWidth = width.coerceAtLeast(1)
+        surfaceHeight = height.coerceAtLeast(1)
+        GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        lastAppliedFov = -1f
+        updateProjectionIfNeeded()
+    }
+
+    private fun updateProjectionIfNeeded() {
+        val baseFov = playerProgress.cameraFovDeg.toFloat().coerceIn(45f, 74f)
+        if (baseFov != lastAppliedFov) {
+            lastAppliedFov = baseFov
+            val aspect = surfaceWidth.toFloat() / surfaceHeight.toFloat()
+            val effFov = if (aspect < 0.8f) (baseFov + 4f).coerceAtMost(78f) else baseFov
+            Matrix.perspectiveM(projMatrix, 0, effFov, aspect, 0.25f, 520f)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        val now = System.nanoTime()
-        val dt = ((now - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-        lastFrameNs = now
+        val frameStartNs = System.nanoTime()
+        val rawDt = (frameStartNs - lastFrameNs) / 1_000_000_000f
+        val dt = rawDt.coerceIn(0.001f, 0.05f)
+        lastFrameNs = frameStartNs
 
+        fpsAccumTime += rawDt.coerceIn(0.001f, 0.25f)
+        fpsFrameCount++
+        if (fpsAccumTime >= 0.45f) {
+            measuredFps = (fpsFrameCount / fpsAccumTime).toInt().coerceIn(1, 120)
+            fpsAccumTime = 0f
+            fpsFrameCount = 0
+        }
+
+        updateProjectionIfNeeded()
         rebuildWorldIfNeeded()
 
         val inGameplay = currentScreen == GameScreen.GAMEPLAY
@@ -189,6 +268,7 @@ class NaserGLRenderer(
         val sunRgb = Math3D.colorToRgb(biome.sunColor)
         val ambRgb = Math3D.colorToRgb(biome.ambientColor)
         val fogRgb = Math3D.colorToRgb(biome.fogColor)
+        val fogDensity = if (currentScreen == GameScreen.GARAGE) 0.0028f else 0.0042f
 
         GLES20.glUniform3f(uCamPos, camX, camY, camZ)
         GLES20.glUniform3f(uSunDir, biome.sunDirX, biome.sunDirY, biome.sunDirZ)
@@ -196,10 +276,9 @@ class NaserGLRenderer(
         GLES20.glUniform3f(uSkyColor, skyTopRgb.first, skyTopRgb.second, skyTopRgb.third)
         GLES20.glUniform3f(uAmbientColor, ambRgb.first, ambRgb.second, ambRgb.third)
         GLES20.glUniform3f(uFogColor, fogRgb.first, fogRgb.second, fogRgb.third)
-        GLES20.glUniform1f(uFogDensity, if (currentScreen == GameScreen.GARAGE) 0.0028f else 0.0046f)
+        GLES20.glUniform1f(uFogDensity, fogDensity)
         GLES20.glUniform1f(uTime, physics.simTime)
 
-        // Headlight spotlight world origin & forward direction
         val tYawRad = Math.toRadians(physics.truckYawDeg.toDouble()).toFloat()
         val hlX = physics.truckX + sin(tYawRad) * 3.4f
         val hlY = physics.truckY + 1.25f
@@ -212,20 +291,37 @@ class NaserGLRenderer(
         val paintRgb = Math3D.colorToRgb(livery.primaryColorHex)
         GLES20.glUniform3f(uTintColor, paintRgb.first, paintRgb.second, paintRgb.third)
         GLES20.glUniform1f(uTintMix, 1f)
+        GLES20.glUniform1f(uQualityLevel, playerProgress.graphicsQuality.tier.toFloat())
+        GLES20.glUniform1f(uReflectionsOn, if (playerProgress.reflectionsEnabled) 1f else 0f)
 
         if (currentScreen == GameScreen.GARAGE) {
-            // Sleek rotating garage showroom turntable
+            GLES20.glUniform3f(uTruckShadowPos, 0f, 0f, 0f)
+            GLES20.glUniform2f(uTruckShadowSC, 0f, 1f)
+            GLES20.glUniform3f(uTrailerShadowPos, 0f, 0f, -6.05f)
+            GLES20.glUniform2f(uTrailerShadowSC, 0f, 1f)
             drawMesh(world.garageFloorMesh) { Math3D.setIdentity(it) }
             drawArticulatedTruck(truck, originX = 0f, originY = 0f, originZ = 0f, yawDeg = 0f, trYawDeg = 0f, showCargo = true)
             drawNaser(truck, 2.55f, 0f, 1.55f, -35f, waving = true)
             drawAkbar(truck, -2.55f, 0f, 2.15f, 42f)
         } else {
-            // Full living Iranian 3D world!
+            val trYawRad = Math.toRadians(physics.trailerYawDeg.toDouble()).toFloat()
+            val hitchX = physics.truckX - sin(tYawRad) * 1.65f
+            val hitchZ = physics.truckZ - cos(tYawRad) * 1.65f
+            val trCenterX = hitchX - sin(trYawRad) * 4.4f
+            val trCenterZ = hitchZ - cos(trYawRad) * 4.4f
+            GLES20.glUniform3f(uTruckShadowPos, physics.truckX, physics.truckY, physics.truckZ)
+            GLES20.glUniform2f(uTruckShadowSC, sin(tYawRad), cos(tYawRad))
+            GLES20.glUniform3f(uTrailerShadowPos, trCenterX, physics.truckY, trCenterZ)
+            GLES20.glUniform2f(uTrailerShadowSC, sin(trYawRad), cos(trYawRad))
+
             drawMesh(world.staticWorldMesh) { Math3D.setIdentity(it) }
+
+            // Floating 3D fluffy clouds drifting across the sky!
+            drawSkyCloudsAndBirds(world)
 
             // Draw glowing Pickup & Delivery zone beacon rings
             if (inGameplay) {
-                if (physics.phase == com.example.data.DrivePhase.APPROACHING_PICKUP) {
+                if (physics.phase == DrivePhase.APPROACHING_PICKUP) {
                     val pz = 20f
                     val px = RoadSpline.centerX(pz, physics.biomeSeed)
                     val py = RoadSpline.elevationY(pz, physics.biomeSeed) + sin(physics.simTime * 3.5f) * 0.25f
@@ -234,7 +330,7 @@ class NaserGLRenderer(
                         Math3D.translate(it, px, py, pz)
                         Math3D.rotateY(it, physics.simTime * 55f)
                     }
-                } else if (physics.phase == com.example.data.DrivePhase.HAULING) {
+                } else if (physics.phase == DrivePhase.HAULING) {
                     val dz = routeLengthMeters
                     val dx = RoadSpline.centerX(dz, physics.biomeSeed)
                     val dy = RoadSpline.elevationY(dz, physics.biomeSeed) + sin(physics.simTime * 3.5f) * 0.25f
@@ -246,19 +342,21 @@ class NaserGLRenderer(
                 }
             }
 
-            // Draw animated NPC traffic cars & pickups
+            // Draw distinct Iranian NPC cars (Pride, Paykan, Peugeot, Blue Nissan, Police Patrol)
             for (npc in physics.npcVehicles) {
                 val nx = RoadSpline.centerX(npc.z, physics.biomeSeed) + npc.laneOffset
                 val ny = RoadSpline.elevationY(npc.z, physics.biomeSeed)
-                val mesh = if (npc.isTruck) world.npcTruckMesh else world.npcCarMesh
+                val mesh = world.meshFor(npc.vehicleType)
                 drawMesh(mesh) {
                     Math3D.setIdentity(it)
                     Math3D.translate(it, nx, ny, npc.z)
                     Math3D.rotateY(it, npc.headingDeg)
+                    if (abs(npc.crashRollDeg) > 0.1f) {
+                        Math3D.rotateZ(it, npc.crashRollDeg)
+                    }
                 }
             }
 
-            // Draw centerpiece articulated Iranian truck + trailer + cargo
             val inCabinView = inGameplay && physics.cameraMode == CameraMode.CABIN
             drawArticulatedTruck(
                 truck,
@@ -268,11 +366,11 @@ class NaserGLRenderer(
                 yawDeg = physics.truckYawDeg,
                 trYawDeg = physics.trailerYawDeg,
                 showCargo = physics.hasCargo || currentScreen == GameScreen.MAIN_MENU ||
-                    physics.phase == com.example.data.DrivePhase.LOADING,
+                    currentScreen == GameScreen.STORY ||
+                    physics.phase == DrivePhase.LOADING,
                 skipCabGlass = inCabinView
             )
 
-            // Draw steering wheel inside cabin view (Left-Hand Drive at +0.55f)
             if (inCabinView) {
                 drawMesh(truck.steeringWheel) {
                     Math3D.setIdentity(it)
@@ -284,7 +382,6 @@ class NaserGLRenderer(
                 }
             }
 
-            // Draw Rahman cargo foreman at pickup & delivery terminals
             if (inGameplay) {
                 val originX = RoadSpline.centerX(22f, physics.biomeSeed) - 5.2f
                 val originY = RoadSpline.elevationY(22f, physics.biomeSeed)
@@ -295,13 +392,12 @@ class NaserGLRenderer(
                 drawRahman(truck, destX, destY, routeLengthMeters, 165f)
             }
 
-            // Draw expressive 3D Naser character outside cab ONLY when truck is stationary (menu, loading, parked inspection)
-            val truckStopped = kotlin.math.abs(physics.speedMps) < 0.35f
+            val truckStopped = abs(physics.speedMps) < 0.35f
             if (currentScreen == GameScreen.MAIN_MENU ||
                 (inGameplay && truckStopped && (physics.naserOutOfCab || physics.cameraMode == CameraMode.INSPECTION))
             ) {
                 val sideOffset = -2.85f
-                val along = if (physics.phase == com.example.data.DrivePhase.LOADING || physics.cameraMode == CameraMode.INSPECTION) -2.8f else 2.2f
+                val along = if (physics.phase == DrivePhase.LOADING || physics.cameraMode == CameraMode.INSPECTION) -2.8f else 2.2f
                 val nx = physics.truckX + sideOffset * cos(tYawRad) + along * sin(tYawRad)
                 val nz = physics.truckZ - sideOffset * sin(tYawRad) + along * cos(tYawRad)
                 drawNaser(
@@ -318,10 +414,120 @@ class NaserGLRenderer(
         GLES20.glDisableVertexAttribArray(aColor)
         GLES20.glDisableVertexAttribArray(aMat)
 
-        // 3. Draw soft exhaust smoke & desert dust particles
+        // 3. Draw crisp Persian RTL textured highway & warning signs
         if (currentScreen != GameScreen.GARAGE) {
+            drawTexturedSigns(world, fogRgb, fogDensity)
             drawParticles()
         }
+
+        if (playerProgress.targetFps == 30) {
+            val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
+            val sleepMs = 33L - elapsedMs
+            if (sleepMs > 1L) {
+                try {
+                    Thread.sleep(sleepMs)
+                } catch (_: InterruptedException) {
+                }
+            }
+        }
+    }
+
+    private fun drawSkyCloudsAndBirds(world: WorldAssets) {
+        val baseZ = physics.truckZ
+        // Drifting 3D clouds in the sky ahead of & around the truck
+        var cz = 40f
+        var idx = 0
+        while (cz < routeLengthMeters + 160f) {
+            if (abs(cz - baseZ) < 290f) {
+                val drift = sin(physics.simTime * 0.08f + idx) * 14f
+                val cx = RoadSpline.centerX(cz, physics.biomeSeed) + (if (idx % 2 == 0) -38f else 42f) + drift
+                val cy = RoadSpline.elevationY(cz, physics.biomeSeed) + 42f + (idx % 3) * 8f
+                val s = 1.6f + (idx % 3) * 0.5f
+                drawMesh(world.cloudMesh) {
+                    Math3D.setIdentity(it)
+                    Math3D.translate(it, cx, cy, cz)
+                    Math3D.scale(it, s, s * 0.8f, s)
+                }
+            }
+            cz += 155f
+            idx++
+        }
+
+        // Animated flocks of birds soaring above the valley!
+        var bz = 85f
+        var bIdx = 0
+        while (bz < routeLengthMeters + 80f) {
+            if (abs(bz - baseZ) < 210f) {
+                val roadCx = RoadSpline.centerX(bz, physics.biomeSeed)
+                val roadCy = RoadSpline.elevationY(bz, physics.biomeSeed)
+                val orbitT = physics.simTime * 0.65f + bIdx * 1.3f
+                val flockX = roadCx + sin(orbitT) * 26f
+                val flockZ = bz + cos(orbitT) * 18f
+                val flockY = roadCy + 20f + sin(orbitT * 1.8f) * 2.5f
+                val flockHeading = Math.toDegrees(orbitT.toDouble()).toFloat() + 90f
+
+                for (member in 0..2) {
+                    val mx = flockX + (member - 1) * 2.6f
+                    val mz = flockZ - abs(member - 1) * 2.0f
+                    val flap = sin(physics.simTime * 8.5f + member * 1.4f) * 0.35f
+                    drawMesh(world.birdMesh) {
+                        Math3D.setIdentity(it)
+                        Math3D.translate(it, mx, flockY + flap, mz)
+                        Math3D.rotateY(it, flockHeading)
+                        Math3D.rotateZ(it, flap * 26f)
+                    }
+                }
+            }
+            bz += 210f
+            bIdx++
+        }
+    }
+
+    private fun drawTexturedSigns(world: WorldAssets, fogRgb: Triple<Float, Float, Float>, fogDensity: Float) {
+        if (world.signs.isEmpty()) return
+
+        GLES20.glUseProgram(texturedProgram)
+        GLES20.glUniform3f(tCamPos, camX, camY, camZ)
+        GLES20.glUniform3f(tFogCol, fogRgb.first, fogRgb.second, fogRgb.third)
+        GLES20.glUniform1f(tFogDensity, fogDensity)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1i(tTex, 0)
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glEnableVertexAttribArray(tPos)
+        GLES20.glEnableVertexAttribArray(tUv)
+
+        val stride = 20
+        signQuadBuffer.position(0)
+        GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, stride, signQuadBuffer)
+        signQuadBuffer.position(3)
+        GLES20.glVertexAttribPointer(tUv, 2, GLES20.GL_FLOAT, false, stride, signQuadBuffer)
+
+        val signCullDist = when (playerProgress.graphicsQuality) {
+            GraphicsQuality.LOW -> 175f
+            GraphicsQuality.MEDIUM -> 225f
+            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 275f
+        }
+        for (sign in world.signs) {
+            if (abs(sign.z - camZ) > signCullDist) continue
+            val texId = signTextureCache.textureFor(sign.kind)
+            if (texId == 0) continue
+
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            Math3D.setIdentity(modelMatrix)
+            Math3D.translate(modelMatrix, sign.x, sign.y, sign.z)
+            Math3D.rotateY(modelMatrix, sign.yawDeg)
+            Math3D.scale(modelMatrix, sign.width, sign.height, 1f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+
+            GLES20.glUniformMatrix4fv(tModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        }
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisableVertexAttribArray(tPos)
+        GLES20.glDisableVertexAttribArray(tUv)
     }
 
     private fun drawSkyDome(skyMesh: GpuMesh, biome: RouteBiome) {
@@ -346,6 +552,7 @@ class NaserGLRenderer(
         GLES20.glUniform3f(skySunDir, biome.sunDirX, biome.sunDirY, biome.sunDirZ)
         GLES20.glUniform3f(skySunCol, sun.first, sun.second, sun.third)
         GLES20.glUniform1f(skyTime, physics.simTime)
+        GLES20.glUniform1f(skyQualityLevel, playerProgress.graphicsQuality.tier.toFloat())
 
         GLES20.glEnableVertexAttribArray(skyPos)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, skyMesh.vboId)
@@ -368,7 +575,6 @@ class NaserGLRenderer(
         val pitch = physics.bodyPitchDeg
         val roll = physics.bodyRollDeg
 
-        // Tractor cab + chassis
         drawMesh(truck.cabBody) {
             Math3D.setIdentity(it)
             Math3D.translate(it, originX, originY + bounce, originZ)
@@ -386,7 +592,6 @@ class NaserGLRenderer(
             }
         }
 
-        // Front steerable wheels
         for (side in listOf(-1.12f, 1.12f)) {
             drawMesh(truck.wheelSingle) {
                 Math3D.setIdentity(it)
@@ -397,7 +602,6 @@ class NaserGLRenderer(
                 Math3D.rotateX(it, physics.wheelSpinDeg)
             }
         }
-        // Rear dual drive axles
         for (az in listOf(-1.15f, -2.42f)) {
             for (side in listOf(-1.10f, 1.10f)) {
                 drawMesh(truck.wheelDual) {
@@ -410,7 +614,6 @@ class NaserGLRenderer(
             }
         }
 
-        // Articulated trailer pivoted at fifth-wheel kingpin
         val yawRad = Math.toRadians(yawDeg.toDouble()).toFloat()
         val hitchX = originX - sin(yawRad) * 1.65f
         val hitchZ = originZ - cos(yawRad) * 1.65f
@@ -421,7 +624,6 @@ class NaserGLRenderer(
             Math3D.rotateY(it, trYawDeg)
         }
 
-        // Trailer tandem axles
         for (az in listOf(-6.55f, -7.85f)) {
             for (side in listOf(-1.10f, 1.10f)) {
                 drawMesh(truck.wheelDual) {
@@ -434,11 +636,10 @@ class NaserGLRenderer(
             }
         }
 
-        // Current cargo load sitting on trailer
         if (showCargo) {
             val cargoMesh = truck.cargoMeshes[currentCargoType]
             if (cargoMesh != null) {
-                val loadLift = if (physics.phase == com.example.data.DrivePhase.LOADING) {
+                val loadLift = if (physics.phase == DrivePhase.LOADING) {
                     (1f - physics.loadingProgress) * 4.5f
                 } else 0f
                 drawMesh(cargoMesh) {
@@ -574,15 +775,20 @@ class NaserGLRenderer(
     }
 
     private fun drawParticles() {
+        val maxDraw = when (playerProgress.graphicsQuality) {
+            GraphicsQuality.LOW -> 20
+            GraphicsQuality.MEDIUM -> 40
+            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 64
+        }
         var activeCount = 0
         var idx = 0
         for (p in physics.particles) {
-            if (p.life > 0f) {
-                val alpha = (p.life / p.maxLife).coerceIn(0f, 1f) * 0.55f
+            if (p.life > 0f && activeCount < maxDraw) {
+                val alpha = (p.life / p.maxLife).coerceIn(0f, 1f) * 0.65f
                 particleFloats[idx++] = p.x
                 particleFloats[idx++] = p.y
                 particleFloats[idx++] = p.z
-                particleFloats[idx++] = p.size * (1.25f - alpha * 0.5f)
+                particleFloats[idx++] = p.size * (1.25f - alpha * 0.4f)
                 particleFloats[idx++] = p.r
                 particleFloats[idx++] = p.g
                 particleFloats[idx++] = p.b
@@ -637,7 +843,6 @@ class NaserGLRenderer(
         val yawRad = Math.toRadians(physics.truckYawDeg.toDouble()).toFloat()
         val fwdX = sin(yawRad)
         val fwdZ = cos(yawRad)
-        // In OpenGL right-handed coordinates (+Y up, +Z forward): screen LEFT is +X, screen RIGHT is -X
         val leftX = cos(yawRad)
         val leftZ = -sin(yawRad)
         val rightX = -leftX
@@ -647,7 +852,7 @@ class NaserGLRenderer(
         val targetLookX: Float; val targetLookY: Float; val targetLookZ: Float
 
         when (currentScreen) {
-            GameScreen.MAIN_MENU, GameScreen.MARKETPLACE -> {
+            GameScreen.MAIN_MENU, GameScreen.MARKETPLACE, GameScreen.STORY, GameScreen.SETTINGS -> {
                 val angle = Math.toRadians((-32f + sin(physics.simTime * 0.25f) * 14f).toDouble()).toFloat()
                 targetCamX = physics.truckX + sin(angle) * 12.5f + rightX * 1.2f
                 targetCamY = physics.truckY + 4.4f
@@ -668,7 +873,7 @@ class NaserGLRenderer(
             GameScreen.GAMEPLAY -> {
                 when (physics.cameraMode) {
                     CameraMode.CHASE -> {
-                        val speedPull = (kotlin.math.abs(physics.speedMps) / 28f) * 2.8f
+                        val speedPull = (abs(physics.speedMps) / 28f) * 2.8f
                         targetCamX = physics.truckX - fwdX * (15.5f + speedPull)
                         targetCamY = physics.truckY + 6.4f
                         targetCamZ = physics.truckZ - fwdZ * (15.5f + speedPull)
@@ -686,7 +891,6 @@ class NaserGLRenderer(
                         targetLookZ = physics.truckZ + fwdZ * 1.2f
                     }
                     CameraMode.CABIN -> {
-                        // Left-Hand-Drive inside cab seat looking out clearly past steering wheel & mirrors!
                         targetCamX = physics.truckX + leftX * 0.55f + fwdX * 1.92f
                         targetCamY = physics.truckY + 2.66f + physics.suspBounceY
                         targetCamZ = physics.truckZ + leftZ * 0.55f + fwdZ * 1.92f
@@ -708,7 +912,6 @@ class NaserGLRenderer(
         }
 
         if (currentScreen == GameScreen.GAMEPLAY && physics.cameraMode == CameraMode.CABIN) {
-            // Direct lock inside cab so chassis walls never clip camera during rapid braking or steering
             camX = targetCamX
             camY = targetCamY
             camZ = targetCamZ

@@ -23,12 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -67,8 +69,10 @@ import com.example.ui.theme.WarmIvory
 fun MainMenuScreen(
     state: GameUiState,
     onQuickDrive: () -> Unit,
+    onOpenStory: () -> Unit,
     onOpenMarketplace: () -> Unit,
     onOpenGarage: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleMusic: () -> Unit
 ) {
@@ -134,6 +138,22 @@ fun MainMenuScreen(
                                 imageVector = if (state.progress.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                                 contentDescription = stringResource(R.string.cd_sound_toggle),
                                 tint = if (state.progress.soundEnabled) SaffronGold else SandMuted
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = NightPlum.copy(alpha = 0.85f),
+                        modifier = Modifier.border(1.dp, TurquoiseGlow.copy(alpha = 0.45f), CircleShape)
+                    ) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("menu_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.cd_settings_button),
+                                tint = TurquoiseGlow
                             )
                         }
                     }
@@ -325,6 +345,36 @@ fun MainMenuScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Story Mode CTA Button
+            Button(
+                onClick = onOpenStory,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DeepLapis,
+                    contentColor = WarmIvory
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .height(52.dp)
+                    .border(1.5.dp, SaffronGold.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                    .testTag("open_story_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoStories,
+                    contentDescription = null,
+                    tint = SaffronGold,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "حالت داستانی (ماجراهای ناصر و خاور بنز)",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
         }
     }

@@ -173,6 +173,11 @@ object TruckMeshFactory {
         m.addBox(0f, 2.58f, 2.98f, 0.06f, 0.86f, 0.05f, CHASSIS_DARK, metallic = 0.3f, roughness = 0.6f)
         m.addBox(-0.46f, 2.18f, 3.01f, 0.52f, 0.04f, 0.04f, 0xFF14151C.toInt())
         m.addBox(0.36f, 2.18f, 3.01f, 0.52f, 0.04f, 0.04f, 0xFF14151C.toInt())
+        // Traditional Iranian red & saffron gold cab curtain fringe along top windshield
+        m.addBox(0f, 2.93f, 2.86f, 2.04f, 0.13f, 0.05f, 0xFF9B1C2E.toInt(), roughness = 0.85f)
+        for (tx in listOf(-0.88f, -0.58f, -0.28f, 0f, 0.28f, 0.58f, 0.88f)) {
+            m.addSphere(tx, 2.84f, 2.86f, 0.055f, 0.045f, 0.03f, 5, 6, AMBER_GLOW, emissive = 0.25f)
+        }
 
         // Cab interior dark dashboard & Left-Hand-Drive (+X) illuminated cluster
         m.addBox(0f, 2.02f, 2.68f, 2.08f, 0.32f, 0.42f, 0xFF232028.toInt(), metallic = 0.12f, roughness = 0.78f)
@@ -261,6 +266,10 @@ object TruckMeshFactory {
         m.addCylinder(0f, 0.56f, -7.85f, 0.12f, 0.12f, 2.15f, 8, CHASSIS_DARK, 'X', metallic = 0.5f, roughness = 0.55f)
         // Kingpin support under deck front
         m.addCylinder(0f, 0.96f, 0f, 0.18f, 0.18f, 0.24f, 10, CHASSIS_DARK, 'Y', metallic = 0.6f, roughness = 0.45f)
+        // Side stainless steel toolbox & mounted spare wheel under flatbed
+        m.addBeveledBox(-0.88f, 0.78f, -3.6f, 0.65f, 0.48f, 1.35f, 0.04f, CHROME, metallic = 0.88f, roughness = 0.22f)
+        m.addCylinder(0.45f, 0.74f, -4.4f, 0.48f, 0.48f, 0.28f, 14, 0xFF1D1E24.toInt(), 'Y', roughness = 0.88f)
+        m.addCylinder(0.45f, 0.74f, -4.4f, 0.24f, 0.24f, 0.30f, 10, CHROME, 'Y', metallic = 0.9f, roughness = 0.2f)
 
         return m.uploadToGpu()
     }

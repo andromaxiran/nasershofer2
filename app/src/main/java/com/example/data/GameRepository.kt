@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -31,11 +32,31 @@ class GameRepository(private val context: Context) {
         val SOUND_ON = booleanPreferencesKey("sound_on")
         val MUSIC_ON = booleanPreferencesKey("music_on")
         val WHEEL_MODE = booleanPreferencesKey("wheel_mode")
+        val ECONOMY_V2 = booleanPreferencesKey("economy_v2_migrated")
+
+        val GRAPHICS_QUALITY = stringPreferencesKey("graphics_quality")
+        val REFLECTIONS_ON = booleanPreferencesKey("reflections_on")
+        val TARGET_FPS = intPreferencesKey("target_fps")
+        val CAMERA_FOV = intPreferencesKey("camera_fov_deg")
+        val SFX_VOLUME = floatPreferencesKey("sfx_volume")
+        val VOICE_VOLUME = floatPreferencesKey("voice_volume")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val AUTO_SHUFFLE_MUSIC = booleanPreferencesKey("auto_shuffle_music")
+        val STEER_SENSITIVITY = floatPreferencesKey("steer_sensitivity")
+        val VIBRATION_ON = booleanPreferencesKey("vibration_on")
+        val AUTO_HEADLIGHTS = booleanPreferencesKey("auto_headlights")
+        val SHOW_FPS = booleanPreferencesKey("show_fps")
     }
 
     val progressFlow: Flow<PlayerProgress> = context.naserDataStore.data.map { prefs ->
+        val rawMoney = prefs[Keys.MONEY] ?: 1500000
+        val migrated = prefs[Keys.ECONOMY_V2] ?: false
+        val adjustedMoney = if (!migrated && rawMoney < 1000000) 1500000 else rawMoney
+        val quality = prefs[Keys.GRAPHICS_QUALITY]?.let { name ->
+            GraphicsQuality.entries.firstOrNull { it.name == name }
+        } ?: GraphicsQuality.HIGH
         PlayerProgress(
-            moneyTomans = prefs[Keys.MONEY] ?: 185000,
+            moneyTomans = adjustedMoney,
             xp = prefs[Keys.XP] ?: 120,
             completedContractIds = prefs[Keys.COMPLETED] ?: emptySet(),
             ownedLiveryIds = prefs[Keys.OWNED_LIVERIES] ?: setOf("saffron_classic"),
@@ -46,12 +67,25 @@ class GameRepository(private val context: Context) {
             fuelLevel = prefs[Keys.FUEL_LVL] ?: 1,
             soundEnabled = prefs[Keys.SOUND_ON] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ON] ?: true,
-            steeringWheelMode = prefs[Keys.WHEEL_MODE] ?: false
+            steeringWheelMode = prefs[Keys.WHEEL_MODE] ?: false,
+            graphicsQuality = quality,
+            reflectionsEnabled = prefs[Keys.REFLECTIONS_ON] ?: true,
+            targetFps = (prefs[Keys.TARGET_FPS] ?: 60).let { if (it == 30) 30 else 60 },
+            cameraFovDeg = (prefs[Keys.CAMERA_FOV] ?: 56).coerceIn(45, 72),
+            sfxVolume = (prefs[Keys.SFX_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
+            voiceVolume = (prefs[Keys.VOICE_VOLUME] ?: 1.0f).coerceIn(0f, 1f),
+            musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.55f).coerceIn(0f, 1f),
+            autoShuffleMusic = prefs[Keys.AUTO_SHUFFLE_MUSIC] ?: true,
+            steerSensitivity = (prefs[Keys.STEER_SENSITIVITY] ?: 1.0f).coerceIn(0.6f, 1.6f),
+            vibrationEnabled = prefs[Keys.VIBRATION_ON] ?: true,
+            autoHeadlights = prefs[Keys.AUTO_HEADLIGHTS] ?: true,
+            showFpsCounter = prefs[Keys.SHOW_FPS] ?: false
         )
     }
 
     suspend fun saveProgress(progress: PlayerProgress) {
         context.naserDataStore.edit { prefs ->
+            prefs[Keys.ECONOMY_V2] = true
             prefs[Keys.MONEY] = progress.moneyTomans
             prefs[Keys.XP] = progress.xp
             prefs[Keys.COMPLETED] = progress.completedContractIds
@@ -64,6 +98,22 @@ class GameRepository(private val context: Context) {
             prefs[Keys.SOUND_ON] = progress.soundEnabled
             prefs[Keys.MUSIC_ON] = progress.musicEnabled
             prefs[Keys.WHEEL_MODE] = progress.steeringWheelMode
+            prefs[Keys.GRAPHICS_QUALITY] = progress.graphicsQuality.name
+            prefs[Keys.REFLECTIONS_ON] = progress.reflectionsEnabled
+            prefs[Keys.TARGET_FPS] = progress.targetFps
+            prefs[Keys.CAMERA_FOV] = progress.cameraFovDeg
+            prefs[Keys.SFX_VOLUME] = progress.sfxVolume
+            prefs[Keys.VOICE_VOLUME] = progress.voiceVolume
+            prefs[Keys.MUSIC_VOLUME] = progress.musicVolume
+            prefs[Keys.AUTO_SHUFFLE_MUSIC] = progress.autoShuffleMusic
+            prefs[Keys.STEER_SENSITIVITY] = progress.steerSensitivity
+            prefs[Keys.VIBRATION_ON] = progress.vibrationEnabled
+            prefs[Keys.AUTO_HEADLIGHTS] = progress.autoHeadlights
+            prefs[Keys.SHOW_FPS] = progress.showFpsCounter
         }
+    }
+
+    suspend fun resetAll(defaults: PlayerProgress) {
+        saveProgress(defaults)
     }
 }

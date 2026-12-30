@@ -116,9 +116,9 @@ object RoadSpline {
 
     fun potholesForRoute(routeLength: Float, biomeSeed: Float): List<RoadPothole> {
         val list = mutableListOf<RoadPothole>()
-        var z = 64f
+        var z = 68f
         var idx = 0
-        while (z < routeLength - 28f) {
+        while (z < routeLength - 45f) {
             if (!isOnViaduct(z) && !isInTunnel(z)) {
                 val pattern = sin(z * 0.137f + biomeSeed * 2.1f)
                 val lane = when {
@@ -129,10 +129,126 @@ object RoadSpline {
                 val radius = 1.15f + (idx % 3) * 0.22f
                 list.add(RoadPothole(z = z, laneOffset = lane, radius = radius))
             }
-            z += 46f + ((idx * 17) % 23)
+            z += 72f + ((idx * 19) % 31)
             idx++
         }
         return list
+    }
+
+    fun fuelStationsForRoute(routeLength: Float): List<Float> {
+        val list = mutableListOf<Float>()
+        val z1 = (routeLength * 0.34f).coerceIn(220f, routeLength - 220f)
+        list.add(z1)
+        if (routeLength > 1400f) {
+            val z2 = (routeLength * 0.69f).coerceIn(z1 + 350f, routeLength - 180f)
+            list.add(z2)
+        }
+        return list
+    }
+
+    fun policeCheckpointsForRoute(routeLength: Float): List<PoliceCheckpoint> {
+        val list = mutableListOf<PoliceCheckpoint>()
+        val ratios = if (routeLength > 2100f) listOf(0.24f, 0.56f, 0.84f) else listOf(0.28f, 0.68f)
+        ratios.forEachIndexed { idx, r ->
+            val z = (routeLength * r).coerceIn(160f, routeLength - 130f)
+            if (!isOnViaduct(z) && !isInTunnel(z)) {
+                list.add(PoliceCheckpoint(id = idx, z = z, speedLimitKmh = 78))
+            }
+        }
+        return list
+    }
+
+    fun signPlacementsForRoute(routeLength: Float, biomeSeed: Float): List<WorldSignPlacement> {
+        val signs = mutableListOf<WorldSignPlacement>()
+
+        // Overhead highway gantries with Persian directional boards
+        val gantryKinds = listOf(
+            SignKind.HIGHWAY_TEHRAN,
+            SignKind.ZAGROS_HEAVY_GEAR,
+            SignKind.TERMINAL_WELCOME
+        )
+        val gantryZs = listOf(
+            135f,
+            (routeLength * 0.48f).coerceAtLeast(385f),
+            (routeLength - 95f).coerceAtLeast(520f)
+        )
+        gantryZs.forEachIndexed { idx, gz ->
+            if (gz < routeLength + 30f) {
+                val gx = centerX(gz, biomeSeed)
+                val gy = elevationY(gz, biomeSeed)
+                val yaw = yawDeg(gz, biomeSeed)
+                signs.add(
+                    WorldSignPlacement(
+                        z = gz - 0.45f,
+                        x = gx,
+                        y = gy + 8.3f,
+                        width = 8.4f,
+                        height = 3.0f,
+                        kind = gantryKinds[idx % gantryKinds.size],
+                        yawDeg = yaw
+                    )
+                )
+            }
+        }
+
+        // Roadside speed & caution signs on the right shoulder (-X)
+        val roadsideZs = listOf(95f, 310f, 640f, 960f, 1320f, 1740f, 2240f, 2720f)
+        roadsideZs.forEachIndexed { idx, rz ->
+            if (rz < routeLength - 120f && !isOnViaduct(rz) && !isInTunnel(rz)) {
+                val rx = centerX(rz, biomeSeed) - 10.3f
+                val ry = elevationY(rz, biomeSeed) + 2.85f
+                val kind = if (idx % 2 == 0) SignKind.SLOW_DOWN_CURVE else SignKind.SPEED_LIMIT_75
+                signs.add(
+                    WorldSignPlacement(
+                        z = rz,
+                        x = rx,
+                        y = ry,
+                        width = 3.2f,
+                        height = 1.6f,
+                        kind = kind,
+                        yawDeg = yawDeg(rz, biomeSeed)
+                    )
+                )
+            }
+        }
+
+        // Fuel ahead signs 70m before each fuel station
+        for (fz in fuelStationsForRoute(routeLength)) {
+            val sz = fz - 75f
+            if (sz > 60f) {
+                signs.add(
+                    WorldSignPlacement(
+                        z = sz,
+                        x = centerX(sz, biomeSeed) - 10.3f,
+                        y = elevationY(sz, biomeSeed) + 2.85f,
+                        width = 3.4f,
+                        height = 1.7f,
+                        kind = SignKind.FUEL_AHEAD,
+                        yawDeg = yawDeg(sz, biomeSeed)
+                    )
+                )
+            }
+        }
+
+        // Police speed check warning signs 65m before each checkpoint
+        for (cp in policeCheckpointsForRoute(routeLength)) {
+            val sz = cp.z - 65f
+            if (sz > 60f) {
+                signs.add(
+                    WorldSignPlacement(
+                        z = sz,
+                        x = centerX(sz, biomeSeed) - 10.3f,
+                        y = elevationY(sz, biomeSeed) + 2.95f,
+                        width = 3.5f,
+                        height = 1.75f,
+                        kind = SignKind.POLICE_RADAR,
+                        yawDeg = yawDeg(sz, biomeSeed)
+                    )
+                )
+            }
+        }
+
+        return signs
     }
 }
 
@@ -140,4 +256,10 @@ data class RoadPothole(
     val z: Float,
     val laneOffset: Float,
     val radius: Float
+)
+
+data class PoliceCheckpoint(
+    val id: Int,
+    val z: Float,
+    val speedLimitKmh: Int = 78
 )

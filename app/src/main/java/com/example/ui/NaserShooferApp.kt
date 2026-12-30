@@ -20,6 +20,8 @@ import com.example.ui.screens.GarageScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.PauseOverlay
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StoryScreen
 
 @Composable
 fun NaserShooferApp(
@@ -51,10 +53,18 @@ fun NaserShooferApp(
             GameScreen.MAIN_MENU -> MainMenuScreen(
                 state = state,
                 onQuickDrive = viewModel::quickDrive,
+                onOpenStory = { viewModel.navigateTo(GameScreen.STORY) },
                 onOpenMarketplace = { viewModel.navigateTo(GameScreen.MARKETPLACE) },
                 onOpenGarage = { viewModel.navigateTo(GameScreen.GARAGE) },
+                onOpenSettings = { viewModel.openSettings(GameScreen.MAIN_MENU) },
                 onToggleSound = viewModel::toggleSound,
                 onToggleMusic = viewModel::toggleMusic
+            )
+
+            GameScreen.STORY -> StoryScreen(
+                onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) },
+                onSlideChanged = viewModel::playStorySlideAudio,
+                onStartStoryMission = viewModel::quickDrive
             )
 
             GameScreen.MARKETPLACE -> MarketplaceScreen(
@@ -73,6 +83,15 @@ fun NaserShooferApp(
                 onTalkToAkbar = viewModel::triggerAkbarMechanicBanter
             )
 
+            GameScreen.SETTINGS -> SettingsScreen(
+                state = state,
+                onBack = viewModel::closeSettings,
+                onUpdateSettings = viewModel::updateSettings,
+                onNextRandomTrack = viewModel::nextRandomMusicTrack,
+                onResetSettings = viewModel::resetSettingsToDefaults,
+                onResetAllProgress = viewModel::resetAllProgress
+            )
+
             GameScreen.GAMEPLAY -> {
                 GameplayScreen(
                     state = state,
@@ -89,7 +108,10 @@ fun NaserShooferApp(
                 if (state.isPaused) {
                     PauseOverlay(
                         musicEnabled = state.progress.musicEnabled,
+                        currentTrackNameFa = state.currentTrackNameFa,
                         onToggleMusic = viewModel::toggleMusic,
+                        onNextRandomTrack = viewModel::nextRandomMusicTrack,
+                        onOpenSettings = { viewModel.openSettings(GameScreen.GAMEPLAY) },
                         onResume = viewModel::togglePause,
                         onRetry = viewModel::retryContract,
                         onExitToMenu = { viewModel.navigateTo(GameScreen.MAIN_MENU) }

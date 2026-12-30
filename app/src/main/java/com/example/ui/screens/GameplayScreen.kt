@@ -32,10 +32,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.LocalPolice
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
@@ -155,7 +157,7 @@ fun GameplayScreen(
                     )
                 }
 
-                // Active Camera Badge + Time Remaining
+                // Active Camera Badge + optional FPS + Time Remaining
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = NightPlum.copy(alpha = 0.82f),
@@ -166,6 +168,14 @@ fun GameplayScreen(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (state.progress.showFpsCounter) {
+                            Text(
+                                text = "${state.measuredFps} FPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldOk,
+                                modifier = Modifier.testTag("hud_fps_badge")
+                            )
+                        }
                         Text(
                             text = hud.cameraMode.titleFa,
                             style = MaterialTheme.typography.labelSmall,
@@ -214,7 +224,7 @@ fun GameplayScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = WarmIvory
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MiniGauge(
                                 icon = Icons.Rounded.LocalGasStation,
                                 value = hud.fuelPct,
@@ -224,6 +234,11 @@ fun GameplayScreen(
                                 icon = Icons.Rounded.Shield,
                                 value = hud.cargoIntegrityPct,
                                 color = if (hud.cargoIntegrityPct < 0.5f) CrimsonWarn else EmeraldOk
+                            )
+                            MiniGauge(
+                                icon = Icons.Rounded.Build,
+                                value = hud.truckHealthPct,
+                                color = if (hud.truckHealthPct < 0.45f) CrimsonWarn else TurquoiseGlow
                             )
                         }
                     }
@@ -242,6 +257,66 @@ fun GameplayScreen(
 
             // Naser's comedic Persian voice bubble
             NaserComicBubble(dialogue = state.dialogue)
+
+            // Police speed-trap proximity radar warning
+            AnimatedVisibility(visible = hud.nearPoliceCheckpoint && state.policeFineAlertFa == null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1A3A7A).copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .border(1.5.dp, SaffronGold, RoundedCornerShape(12.dp))
+                        .testTag("police_radar_warning")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocalPolice,
+                            contentDescription = null,
+                            tint = SaffronGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "پلیس راه پیش رو! سرعت مجاز: ۷۵ km/h",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = WarmIvory
+                        )
+                    }
+                }
+            }
+
+            // Speeding ticket alert banner
+            AnimatedVisibility(visible = state.policeFineAlertFa != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = CrimsonWarn.copy(alpha = 0.94f),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .border(1.5.dp, WarmIvory, RoundedCornerShape(12.dp))
+                        .testTag("police_fine_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocalPolice,
+                            contentDescription = null,
+                            tint = WarmIvory,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = state.policeFineAlertFa.orEmpty(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = WarmIvory
+                        )
+                    }
+                }
+            }
 
             // Fuel station indicator
             AnimatedVisibility(visible = hud.inFuelZone && hud.fuelPct < 0.99f) {

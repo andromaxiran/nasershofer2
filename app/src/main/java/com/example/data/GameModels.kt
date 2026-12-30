@@ -4,7 +4,16 @@ enum class GameScreen {
     MAIN_MENU,
     MARKETPLACE,
     GARAGE,
+    STORY,
+    SETTINGS,
     GAMEPLAY
+}
+
+enum class GraphicsQuality(val titleFa: String, val tier: Int) {
+    LOW("اقتصادی", 0),
+    MEDIUM("متعادل", 1),
+    HIGH("بالا", 2),
+    ULTRA("فوق‌العاده", 3)
 }
 
 enum class DrivePhase {
@@ -155,10 +164,10 @@ data class TruckLivery(
 )
 
 enum class UpgradeType(val titleFa: String, val descFa: String, val baseCost: Int) {
-    ENGINE("موتور و توربو", "قدرت کشش و حداکثر سرعت", 80000),
-    BRAKES("ترمز بادی", "توقف نرم و ایمن در سرازیری", 60000),
-    SUSPENSION("سیستم تعلیق", "پایداری و محافظت از بار", 70000),
-    FUEL_TANK("باک اضافی", "ظرفیت سوخت و مصرف بهینه", 55000)
+    ENGINE("موتور و توربو", "قدرت کشش و حداکثر سرعت", 850000),
+    BRAKES("ترمز بادی", "توقف نرم و ایمن در سرازیری", 650000),
+    SUSPENSION("سیستم تعلیق", "پایداری و محافظت از بار", 750000),
+    FUEL_TANK("باک اضافی", "ظرفیت سوخت و مصرف بهینه", 600000)
 }
 
 data class NaserDialogue(
@@ -170,8 +179,17 @@ data class NaserDialogue(
     val timestampMs: Long = System.currentTimeMillis()
 )
 
+data class StorySlide(
+    val chapterTitleFa: String,
+    val sceneImageIndex: Int, // 0 = Khavar Benz Naser scene, 1 = Terminal dispatch scene
+    val speakerFa: String,
+    val roleBadgeFa: String,
+    val dialogueFa: String,
+    val isRahman: Boolean = false
+)
+
 data class PlayerProgress(
-    val moneyTomans: Int = 185000,
+    val moneyTomans: Int = 1500000,
     val xp: Int = 120,
     val completedContractIds: Set<String> = emptySet(),
     val ownedLiveryIds: Set<String> = setOf("saffron_classic"),
@@ -182,7 +200,19 @@ data class PlayerProgress(
     val fuelLevel: Int = 1,
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
-    val steeringWheelMode: Boolean = false
+    val steeringWheelMode: Boolean = false,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
+    val reflectionsEnabled: Boolean = true,
+    val targetFps: Int = 60,
+    val cameraFovDeg: Int = 56,
+    val sfxVolume: Float = 0.85f,
+    val voiceVolume: Float = 1.0f,
+    val musicVolume: Float = 0.55f,
+    val autoShuffleMusic: Boolean = true,
+    val steerSensitivity: Float = 1.0f,
+    val vibrationEnabled: Boolean = true,
+    val autoHeadlights: Boolean = true,
+    val showFpsCounter: Boolean = false
 ) {
     val level: Int get() = (xp / 250) + 1
     val xpInLevel: Float get() = (xp % 250) / 250f
@@ -205,6 +235,7 @@ data class DeliverySummary(
     val baseReward: Int,
     val integrityBonus: Int,
     val speedBonus: Int,
+    val fineDeducted: Int,
     val totalEarned: Int,
     val xpGained: Int,
     val stars: Int,
@@ -219,14 +250,16 @@ data class HudTelemetry(
     val gearMode: GearMode = GearMode.DRIVE,
     val fuelPct: Float = 1f,
     val cargoIntegrityPct: Float = 1f,
+    val truckHealthPct: Float = 1f,
     val distanceRemainingMeters: Int = 0,
     val routeProgress: Float = 0f,
     val elapsedSec: Int = 0,
-    val timeRemainingSec: Int = 180,
+    val timeRemainingSec: Int = 240,
     val headlightsOn: Boolean = true,
     val inPickupZone: Boolean = false,
     val inDeliveryZone: Boolean = false,
     val inFuelZone: Boolean = false,
+    val nearPoliceCheckpoint: Boolean = false,
     val loadingProgress: Float = 0f,
     val phase: DrivePhase = DrivePhase.APPROACHING_PICKUP,
     val cameraMode: CameraMode = CameraMode.CHASE
@@ -240,9 +273,13 @@ data class GameUiState(
     val activeBiome: RouteBiome = RouteBiome.ZAGROS_PASS,
     val hud: HudTelemetry = HudTelemetry(),
     val dialogue: NaserDialogue? = null,
+    val policeFineAlertFa: String? = null,
     val isPaused: Boolean = false,
     val deliverySummary: DeliverySummary? = null,
     val failReasonFa: String? = null,
     val selectedRouteFilter: RouteBiome? = null,
-    val garageTab: Int = 0
+    val garageTab: Int = 0,
+    val currentTrackNameFa: String = "",
+    val measuredFps: Int = 60,
+    val settingsReturnScreen: GameScreen = GameScreen.MAIN_MENU
 )
