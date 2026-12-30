@@ -1,0 +1,116 @@
+package com.example.engine
+
+import android.opengl.Matrix
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class Vec3(val x: Float = 0f, val y: Float = 0f, val z: Float = 0f) {
+    operator fun plus(o: Vec3) = Vec3(x + o.x, y + o.y, z + o.z)
+    operator fun minus(o: Vec3) = Vec3(x - o.x, y - o.y, z - o.z)
+    operator fun times(s: Float) = Vec3(x * s, y * s, z * s)
+    fun length(): Float = sqrt(x * x + y * y + z * z)
+    fun normalized(): Vec3 {
+        val len = length()
+        return if (len > 1e-5f) Vec3(x / len, y / len, z / len) else Vec3(0f, 1f, 0f)
+    }
+    fun cross(o: Vec3) = Vec3(
+        y * o.z - z * o.y,
+        z * o.x - x * o.z,
+        x * o.y - y * o.x
+    )
+}
+
+object Math3D {
+    fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t.coerceIn(0f, 1f)
+
+    fun smoothDamp(current: Float, target: Float, factor: Float, dt: Float): Float {
+        val alpha = 1f - kotlin.math.exp((-factor * dt).toDouble()).toFloat()
+        return current + (target - current) * alpha
+    }
+
+    fun angleDiffRad(from: Float, to: Float): Float {
+        var d = (to - from) % (2f * Math.PI.toFloat())
+        if (d > Math.PI.toFloat()) d -= 2f * Math.PI.toFloat()
+        if (d < -Math.PI.toFloat()) d += 2f * Math.PI.toFloat()
+        return d
+    }
+
+    fun colorToRgb(argb: Int): Triple<Float, Float, Float> {
+        val r = ((argb shr 16) and 0xFF) / 255f
+        val g = ((argb shr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        return Triple(r, g, b)
+    }
+
+    fun setIdentity(m: FloatArray) = Matrix.setIdentityM(m, 0)
+
+    fun translate(m: FloatArray, x: Float, y: Float, z: Float) =
+        Matrix.translateM(m, 0, x, y, z)
+
+    fun rotateY(m: FloatArray, deg: Float) =
+        Matrix.rotateM(m, 0, deg, 0f, 1f, 0f)
+
+    fun rotateX(m: FloatArray, deg: Float) =
+        Matrix.rotateM(m, 0, deg, 1f, 0f, 0f)
+
+    fun rotateZ(m: FloatArray, deg: Float) =
+        Matrix.rotateM(m, 0, deg, 0f, 0f, 1f)
+
+    fun scale(m: FloatArray, sx: Float, sy: Float, sz: Float) =
+        Matrix.scaleM(m, 0, sx, sy, sz)
+}
+
+/**
+ * Deterministic spline highway math shared identically between WorldBuilder,
+ * TruckPhysicsEngine, NPC traffic, and camera look-ahead.
+ * Road travels predominantly along +Z with gentle scenic Iranian S-curves and elevation waves.
+ */
+object RoadSpline {
+    const val ROAD_HALF_WIDTH = 7.2f
+    const val GUARDRAIL_OFFSET = 8.4f
+
+    fun centerX(z: Float, biomeSeed: Float = 1f): Float {
+        val s = z * 0.0068f
+        return sin(s + biomeSeed * 0.7f) * 26f +
+            sin(s * 2.15f + biomeSeed * 1.9f) * 9.5f
+    }
+
+    fun elevationY(z: Float, biomeSeed: Float = 1f): Float {
+        val s = z * 0.0052f
+        val baseHill = (sin(s - 0.5f + biomeSeed * 0.4f) + 1f) * 3.8f
+        val viaductDip = if (z in 240f..360f) {
+            // Flat elevated viaduct stretch!
+            val flatY = 9.5f
+            val blend = when {
+                z < 260f -> (z - 240f) / 20f
+                z > 340f -> (360f - z) / 20f
+                else -> 1f
+            }
+            return lerpSimple(baseHill, flatY, blend)
+        } else 0f
+        return baseHill + viaductDip
+    }
+
+    private fun lerpSimple(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
+
+    fun tangent(z: Float, biomeSeed: Float = 1f): Vec3 {
+        val dz = 1.0f
+        val dx = centerX(z + dz, biomeSeed) - centerX(z - dz, biomeSeed)
+        val dy = elevationY(z + dz, biomeSeed) - elevationY(z - dz, biomeSeed)
+        return Vec3(dx, dy, 2f * dz).normalized()
+    }
+
+    fun yawDeg(z: Float, biomeSeed: Float = 1f): Float {
+        val t = tangent(z, biomeSeed)
+        return Math.toDegrees(atan2(t.x.toDouble(), t.z.toDouble())).toFloat()
+    }
+
+    fun isOnViaduct(z: Float): Boolean = z in 248f..352f
+    fun isInTunnel(z: Float): Boolean = z in 455f..510f
+
+    fun distanceToRoad(x: Float, z: Float, biomeSeed: Float = 1f): Float =
+        abs(x - centerX(z, biomeSeed))
+}

@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Naser Shoofer</string>
+    <string name="game_title_fa">ناصر شوفر</string>
+    <string name="game_subtitle_fa">حمل بار در جاده‌های ایران</string>
+    <string name="cd_naser_portrait">تصویر ناصر شوفر</string>
+    <string name="cd_hero_banner">کامیون ناصر در گردنه زاگرس</string>
+    <string name="cd_garage_bg">گاراژ کامیون</string>
+    <string name="cd_terminal_bg">ترمینال باربری</string>
+    <string name="cd_play_button">شروع رانندگی</string>
+    <string name="cd_pause_button">توقف بازی</string>
+    <string name="cd_camera_button">تغییر دوربین</string>
+    <string name="cd_horn_button">بوق کامیون</string>
+    <string name="cd_lights_button">چراغ جلو</string>
+    <string name="cd_sound_toggle">صدا</string>
+</resources>
