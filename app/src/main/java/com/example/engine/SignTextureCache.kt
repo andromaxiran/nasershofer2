@@ -39,10 +39,13 @@ data class WorldSignPlacement(
 class SignTextureCache(context: Context) {
 
     private val textures = mutableMapOf<SignKind, Int>()
-    private val displayTypeface: Typeface =
-        ResourcesCompat.getFont(context, R.font.lalezar) ?: Typeface.DEFAULT_BOLD
-    private val bodyTypeface: Typeface =
-        ResourcesCompat.getFont(context, R.font.vazirmatn) ?: Typeface.DEFAULT_BOLD
+    private val appContext = context.applicationContext
+    private val displayTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(appContext, R.font.lalezar) ?: Typeface.DEFAULT_BOLD
+    }
+    private val bodyTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(appContext, R.font.vazirmatn) ?: Typeface.DEFAULT_BOLD
+    }
 
     fun initTextures() {
         release()

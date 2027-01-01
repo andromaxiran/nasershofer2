@@ -52,10 +52,14 @@ class NaserGLRenderer(
     private var reflHeight = 0
     private var reflFboReady = false
 
+    private var skyDomeMesh: GpuMesh? = null
     private var truckAssets: TruckAssets? = null
     private var worldAssets: WorldAssets? = null
     private var loadedBiome: RouteBiome? = null
     private var loadedRouteLen: Float = -1f
+    private var worldProgramAttempted = false
+    private var worldProgramsReady = false
+    private var signsInitialized = false
 
     // Reusable matrices (zero GC pressure per frame)
     private val projMatrix = FloatArray(16)
@@ -155,13 +159,25 @@ class NaserGLRenderer(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
-        GLES20.glClearColor(0.10f, 0.08f, 0.14f, 1f)
+        GLES20.glClearColor(0.24f, 0.16f, 0.30f, 1f)
 
-        worldProgram = GameShaders.compileWorldProgram()
+        // Frame 0 fast path: compile only the lightweight sky shader and build the 6-quad sky dome
+        // so the very first swap finishes well under the SurfaceSyncGroup 1000ms deadline.
         skyProgram = GameShaders.compileSkyProgram()
-        godRayProgram = GameShaders.compileGodRayProgram()
-        particleProgram = GameShaders.compileParticleProgram()
-        texturedProgram = GameShaders.compileTexturedProgram()
+        cacheSkyLocations()
+        skyDomeMesh = WorldBuilder.buildSkyDome()
+
+        worldProgram = 0
+        godRayProgram = 0
+        particleProgram = 0
+        texturedProgram = 0
+        worldProgramAttempted = false
+        worldProgramsReady = false
+        signsInitialized = false
+        truckAssets = null
+        worldAssets = null
+        loadedBiome = null
+        loadedRouteLen = -1f
 
         reflFboId = 0
         reflTexId = 0
@@ -171,15 +187,24 @@ class NaserGLRenderer(
         reflFboReady = false
         renderedFrames = 0
 
-        cacheLocations()
-
-        signTextureCache.initTextures()
-        truckAssets = TruckMeshFactory.buildAll()
-        rebuildWorldIfNeeded()
+        signTextureCache.release()
         lastFrameNs = System.nanoTime()
     }
 
-    private fun cacheLocations() {
+    private fun cacheSkyLocations() {
+        skyVPNoTrans = GLES20.glGetUniformLocation(skyProgram, "uVPNoTrans")
+        skyTop = GLES20.glGetUniformLocation(skyProgram, "uSkyTop")
+        skyMid = GLES20.glGetUniformLocation(skyProgram, "uSkyMid")
+        skyHorizon = GLES20.glGetUniformLocation(skyProgram, "uSkyHorizon")
+        skySunDir = GLES20.glGetUniformLocation(skyProgram, "uSunDir")
+        skySunCol = GLES20.glGetUniformLocation(skyProgram, "uSunColor")
+        skyTime = GLES20.glGetUniformLocation(skyProgram, "uTime")
+        skyNightFactor = GLES20.glGetUniformLocation(skyProgram, "uNightFactor")
+        skyQualityLevel = GLES20.glGetUniformLocation(skyProgram, "uQualityLevel")
+        skyPos = GLES20.glGetAttribLocation(skyProgram, "aPos")
+    }
+
+    private fun cacheWorldLocations() {
         uMVP = GLES20.glGetUniformLocation(worldProgram, "uMVP")
         uModel = GLES20.glGetUniformLocation(worldProgram, "uModel")
         uNormalMat = GLES20.glGetUniformLocation(worldProgram, "uNormalMat")
@@ -226,18 +251,9 @@ class NaserGLRenderer(
         aNormal = GLES20.glGetAttribLocation(worldProgram, "aNormal")
         aColor = GLES20.glGetAttribLocation(worldProgram, "aColor")
         aMat = GLES20.glGetAttribLocation(worldProgram, "aMat")
+    }
 
-        skyVPNoTrans = GLES20.glGetUniformLocation(skyProgram, "uVPNoTrans")
-        skyTop = GLES20.glGetUniformLocation(skyProgram, "uSkyTop")
-        skyMid = GLES20.glGetUniformLocation(skyProgram, "uSkyMid")
-        skyHorizon = GLES20.glGetUniformLocation(skyProgram, "uSkyHorizon")
-        skySunDir = GLES20.glGetUniformLocation(skyProgram, "uSunDir")
-        skySunCol = GLES20.glGetUniformLocation(skyProgram, "uSunColor")
-        skyTime = GLES20.glGetUniformLocation(skyProgram, "uTime")
-        skyNightFactor = GLES20.glGetUniformLocation(skyProgram, "uNightFactor")
-        skyQualityLevel = GLES20.glGetUniformLocation(skyProgram, "uQualityLevel")
-        skyPos = GLES20.glGetAttribLocation(skyProgram, "aPos")
-
+    private fun cacheSecondaryLocations() {
         grSunScreenPos = GLES20.glGetUniformLocation(godRayProgram, "uSunScreenPos")
         grSunColor = GLES20.glGetUniformLocation(godRayProgram, "uSunColor")
         grIntensity = GLES20.glGetUniformLocation(godRayProgram, "uIntensity")
@@ -275,7 +291,7 @@ class NaserGLRenderer(
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         lastAppliedFov = -1f
         updateProjectionIfNeeded()
-        if (renderedFrames >= 1) {
+        if (worldProgramsReady && renderedFrames >= 8) {
             ensureReflectionFboIfNeeded()
         }
     }
@@ -382,10 +398,75 @@ class NaserGLRenderer(
         }
 
         updateProjectionIfNeeded()
+
+        val biome = currentBiome
+        val isGarage = currentScreen == GameScreen.GARAGE
+        val nightFactor = if (isGarage) 0f else physics.nightFactor
+        val activeSkyMesh = skyDomeMesh ?: worldAssets?.skyDomeMesh
+
+        if (renderedFrames == 0 || !worldProgramAttempted || !worldProgramsReady || truckAssets == null || worldAssets == null) {
+            updateCamera(dt)
+            Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
+            Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+            // Frame 0: draw live Zagros sunset sky dome immediately so SurfaceSyncGroup finishes fast with no black flash.
+            if (renderedFrames == 0) {
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                if (activeSkyMesh != null && skyProgram != 0) {
+                    drawSkyDome(activeSkyMesh, biome, nightFactor)
+                }
+                renderedFrames = 1
+                return
+            }
+
+            // Staged startup: keep sky dome visible while compiling shaders and building meshes one step per frame.
+            if (!worldProgramAttempted) {
+                worldProgramAttempted = true
+                worldProgram = GameShaders.compileWorldProgram()
+                if (worldProgram != 0) cacheWorldLocations()
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                if (activeSkyMesh != null && skyProgram != 0) {
+                    drawSkyDome(activeSkyMesh, biome, nightFactor)
+                }
+                if (renderedFrames < 1000) renderedFrames++
+                return
+            }
+            if (!worldProgramsReady) {
+                godRayProgram = GameShaders.compileGodRayProgram()
+                particleProgram = GameShaders.compileParticleProgram()
+                texturedProgram = GameShaders.compileTexturedProgram()
+                cacheSecondaryLocations()
+                worldProgramsReady = true
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                if (activeSkyMesh != null && skyProgram != 0) {
+                    drawSkyDome(activeSkyMesh, biome, nightFactor)
+                }
+                if (renderedFrames < 1000) renderedFrames++
+                return
+            }
+            if (truckAssets == null) {
+                truckAssets = TruckMeshFactory.buildAll()
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                if (activeSkyMesh != null && skyProgram != 0) {
+                    drawSkyDome(activeSkyMesh, biome, nightFactor)
+                }
+                if (renderedFrames < 1000) renderedFrames++
+                return
+            }
+            rebuildWorldIfNeeded()
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            if (activeSkyMesh != null && skyProgram != 0) {
+                drawSkyDome(activeSkyMesh, biome, nightFactor)
+            }
+            if (renderedFrames < 1000) renderedFrames++
+            return
+        }
+
         rebuildWorldIfNeeded()
 
         val inGameplay = currentScreen == GameScreen.GAMEPLAY
         physics.step(dt, playerProgress, inGameplay)
+        updateCamera(dt)
 
         hudAccum += dt
         if (hudAccum >= 0.08f) {
@@ -395,16 +476,22 @@ class NaserGLRenderer(
 
         val truck = truckAssets ?: return
         val world = worldAssets ?: return
-        val biome = currentBiome
 
-        updateCamera(dt)
-        if (renderedFrames >= 1) {
+        if (!signsInitialized && !signTextureCache.initNextSign()) {
+            signsInitialized = true
+        }
+        if (renderedFrames >= 8) {
             ensureReflectionFboIfNeeded()
         }
         if (renderedFrames < 1000) renderedFrames++
 
-        val isGarage = currentScreen == GameScreen.GARAGE
-        val nightFactor = if (isGarage) 0f else physics.nightFactor
+        if (worldProgram == 0) {
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            if (activeSkyMesh != null && skyProgram != 0) {
+                drawSkyDome(activeSkyMesh, biome, nightFactor)
+            }
+            return
+        }
 
         val baseSkyTop = Math3D.colorToRgb(biome.skyTop)
         val baseSun = Math3D.colorToRgb(biome.sunColor)
@@ -457,7 +544,7 @@ class NaserGLRenderer(
             Matrix.setLookAtM(viewMatrix, 0, camX, reflCamY, camZ, lookX, reflLookY, lookZ, 0f, 1f, 0f)
             Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-            drawSkyDome(world.skyDomeMesh, biome, nightFactor)
+            drawSkyDome(skyDomeMesh ?: world.skyDomeMesh, biome, nightFactor)
             drawWorldPass(
                 truck = truck,
                 world = world,
@@ -488,7 +575,7 @@ class NaserGLRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         // 1. Draw atmospheric sky dome (with clouds, sun shafts, twinkling night stars & moon)
-        drawSkyDome(world.skyDomeMesh, biome, nightFactor)
+        drawSkyDome(skyDomeMesh ?: world.skyDomeMesh, biome, nightFactor)
 
         // 2. Bind planar reflection texture to texture unit 1 & draw PBR metallic world + truck
         if (usePlanarRefl) {

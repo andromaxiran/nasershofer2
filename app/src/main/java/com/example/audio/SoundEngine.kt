@@ -151,7 +151,7 @@ class SoundEngine(private val context: Context) {
 
     init {
         startSynthLoop()
-        initTts()
+        mainHandler.postDelayed({ initTts() }, 600L)
     }
 
     private fun initTts() {

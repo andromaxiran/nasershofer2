@@ -982,7 +982,7 @@ object WorldBuilder {
         return m.uploadToGpu()
     }
 
-    private fun buildSkyDome(): GpuMesh {
+    fun buildSkyDome(): GpuMesh {
         val m = MeshBuilder()
         val s = 1f
         val v = arrayOf(
