@@ -7,6 +7,7 @@ enum class GameScreen {
     STORY,
     SETTINGS,
     BAZAAR_SHOP,
+    LEADERBOARD,
     GAMEPLAY
 }
 
@@ -216,8 +217,8 @@ data class PlayerProgress(
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
     val steeringWheelMode: Boolean = false,
-    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
-    val reflectionsEnabled: Boolean = true,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.LOW,
+    val reflectionsEnabled: Boolean = false,
     val targetFps: Int = 60,
     val cameraFovDeg: Int = 56,
     val sfxVolume: Float = 0.85f,
@@ -229,10 +230,27 @@ data class PlayerProgress(
     val autoHeadlights: Boolean = true,
     val showFpsCounter: Boolean = false,
     val vipUnlocked: Boolean = false,
-    val processedPurchaseTokens: Set<String> = emptySet()
+    val processedPurchaseTokens: Set<String> = emptySet(),
+    val totalDeliveries: Int = 0,
+    val totalDistanceMeters: Long = 0L,
+    val totalEarnedTomans: Long = 0L,
+    val bestDeliveryPayout: Int = 0,
+    val bestDeliveryIntegrityPct: Int = 0,
+    val fastestDeliverySec: Int = 0,
+    val cleanDeliveries: Int = 0,
+    val totalStarsEarned: Int = 0,
+    val bestScore: Int = 0,
+    val routeBestTimes: Map<String, Int> = emptyMap(),
+    val routeBestStars: Map<String, Int> = emptyMap()
 ) {
     val level: Int get() = (xp / 250) + 1
     val xpInLevel: Float get() = (xp % 250) / 250f
+    val leaderboardScore: Int
+        get() = xp +
+            (totalStarsEarned * 120) +
+            (cleanDeliveries * 180) +
+            (totalDistanceMeters / 250L).toInt() +
+            (completedContractIds.size * 150)
 
     fun levelFor(type: UpgradeType): Int = when (type) {
         UpgradeType.ENGINE -> engineLevel
@@ -258,6 +276,16 @@ data class DeliverySummary(
     val stars: Int,
     val cargoIntegrityPct: Int,
     val verdictFa: String
+)
+
+data class LeaderboardEntry(
+    val id: String,
+    val driverNameFa: String,
+    val titleFa: String,
+    val score: Int,
+    val deliveries: Int,
+    val level: Int,
+    val isCurrentPlayer: Boolean = false
 )
 
 data class HudTelemetry(

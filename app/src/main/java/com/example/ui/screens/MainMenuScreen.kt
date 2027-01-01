@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -74,6 +77,7 @@ fun MainMenuScreen(
     onOpenMarketplace: () -> Unit,
     onOpenGarage: () -> Unit,
     onOpenBazaarShop: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleMusic: () -> Unit
@@ -108,7 +112,11 @@ fun MainMenuScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BalanceChip(moneyTomans = state.progress.moneyTomans)
+                BalanceChip(
+                    moneyTomans = state.progress.moneyTomans,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
@@ -210,43 +218,51 @@ fun MainMenuScreen(
                     .padding(bottom = 12.dp)
             )
 
-            // Driver Profile & Progress Card
+            // Driver Profile & Progress Card (tappable to open Leaderboard & Personal Records)
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = NightPlum.copy(alpha = 0.88f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .border(1.dp, SaffronGold.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenLeaderboard)
+                    .testTag("menu_leaderboard_button")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(14.dp)
+                    modifier = Modifier.padding(12.dp)
                 ) {
                     LocalArtworkImage(
                         resId = R.drawable.img_naser_portrait_1798588459546,
                         contentDescription = stringResource(R.string.cd_naser_portrait),
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(54.dp)
                             .clip(CircleShape)
                             .border(2.5.dp, SaffronAmber, CircleShape)
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "استاد ناصر • سطح ${state.progress.level}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = WarmIvory
+                                color = WarmIvory,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${state.progress.completedContractIds.size}/${state.contracts.size} بار",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TurquoiseGlow
+                                color = TurquoiseGlow,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -259,6 +275,31 @@ fun MainMenuScreen(
                                 .height(7.dp)
                                 .clip(RoundedCornerShape(8.dp))
                         )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SaffronGold.copy(alpha = 0.18f),
+                        modifier = Modifier.border(1.dp, SaffronGold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = stringResource(R.string.cd_leaderboard_button),
+                                tint = SaffronGold,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "رکوردها",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SaffronGold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

@@ -18,6 +18,7 @@ import com.example.ui.screens.DeliveryCompleteOverlay
 import com.example.ui.screens.DeliveryFailedOverlay
 import com.example.ui.screens.GameplayScreen
 import com.example.ui.screens.GarageScreen
+import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.PauseOverlay
@@ -58,6 +59,7 @@ fun NaserShooferApp(
                 onOpenMarketplace = { viewModel.navigateTo(GameScreen.MARKETPLACE) },
                 onOpenGarage = { viewModel.navigateTo(GameScreen.GARAGE) },
                 onOpenBazaarShop = { viewModel.navigateTo(GameScreen.BAZAAR_SHOP) },
+                onOpenLeaderboard = { viewModel.navigateTo(GameScreen.LEADERBOARD) },
                 onOpenSettings = { viewModel.openSettings(GameScreen.MAIN_MENU) },
                 onToggleSound = viewModel::toggleSound,
                 onToggleMusic = viewModel::toggleMusic
@@ -92,6 +94,11 @@ fun NaserShooferApp(
                 onConnect = viewModel::connectBazaar,
                 onRestorePurchases = viewModel::restoreBazaarPurchases,
                 onPurchase = viewModel::buyBazaarProduct
+            )
+
+            GameScreen.LEADERBOARD -> LeaderboardScreen(
+                state = state,
+                onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
             )
 
             GameScreen.SETTINGS -> SettingsScreen(

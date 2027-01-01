@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.GameCatalog
 import com.example.data.GameUiState
@@ -102,7 +103,7 @@ fun GarageScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(shape = RoundedCornerShape(14.dp), color = NightPlum.copy(alpha = 0.85f)) {
@@ -119,8 +120,11 @@ fun GarageScreen(
                 }
                 Text(
                     text = "گاراژ سالار",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = WarmIvory
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = WarmIvory,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 BalanceChip(
                     moneyTomans = state.progress.moneyTomans,
@@ -367,7 +371,10 @@ fun GarageScreen(
                                             else -> formatTomans(livery.priceTomans)
                                         },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) TurquoiseGlow else if (owned) EmeraldOk else SaffronGold
+                                        color = if (active) TurquoiseGlow else if (owned) EmeraldOk else SaffronGold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

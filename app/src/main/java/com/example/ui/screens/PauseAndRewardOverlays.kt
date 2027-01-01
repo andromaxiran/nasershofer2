@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DeliverySummary
@@ -223,10 +224,25 @@ fun DeliveryCompleteOverlay(
                 HorizontalDivider(color = WarmIvory.copy(alpha = 0.16f), modifier = Modifier.padding(vertical = 8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("جمع کل درآمد", style = MaterialTheme.typography.titleMedium, color = WarmIvory)
-                    Text(formatTomans(summary.totalEarned), style = MaterialTheme.typography.titleLarge, color = SaffronGold)
+                    Text(
+                        "جمع کل درآمد",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = WarmIvory,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        formatTomans(summary.totalEarned),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SaffronGold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -300,9 +316,24 @@ fun DeliveryFailedOverlay(
 private fun RewardRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SandMuted)
-        Text(value, style = MaterialTheme.typography.labelLarge, color = WarmIvory)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = SandMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge,
+            color = WarmIvory,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

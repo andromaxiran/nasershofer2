@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.billing.BazaarProductCatalog
 import com.example.data.BazaarProduct
@@ -105,7 +106,7 @@ fun BazaarShopScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -124,17 +125,23 @@ fun BazaarShopScreen(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Storefront,
                         contentDescription = null,
                         tint = EmeraldOk,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "فروشگاه کافه‌بازار",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = WarmIvory
+                        text = "فروشگاه بازار",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = WarmIvory,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 BalanceChip(moneyTomans = state.progress.moneyTomans)

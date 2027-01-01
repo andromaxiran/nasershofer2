@@ -231,10 +231,41 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 soundEngine.playFanfare()
                 showDialogue(verdict, NaserMood.LAUGHING, speak = true)
+                val elapsedInt = physics.elapsedSec.toInt().coerceAtLeast(1)
+                val isCleanRun = physics.totalFinesTomans == 0 && integrityPct >= 90
+                val deliveryScore = xpGain + (stars * 120) + (if (isCleanRun) 180 else 0) + (integrityPct * 2)
+                val prevRouteTime = latestProgress.routeBestTimes[contract.id]
+                val updatedTimes = if (prevRouteTime == null || elapsedInt < prevRouteTime) {
+                    latestProgress.routeBestTimes + (contract.id to elapsedInt)
+                } else {
+                    latestProgress.routeBestTimes
+                }
+                val prevRouteStars = latestProgress.routeBestStars[contract.id] ?: 0
+                val updatedStarsMap = if (stars > prevRouteStars) {
+                    latestProgress.routeBestStars + (contract.id to stars)
+                } else {
+                    latestProgress.routeBestStars
+                }
+                val updatedFastest = if (latestProgress.fastestDeliverySec == 0 || elapsedInt < latestProgress.fastestDeliverySec) {
+                    elapsedInt
+                } else {
+                    latestProgress.fastestDeliverySec
+                }
                 val updated = latestProgress.copy(
                     moneyTomans = latestProgress.moneyTomans + total,
                     xp = latestProgress.xp + xpGain,
-                    completedContractIds = latestProgress.completedContractIds + contract.id
+                    completedContractIds = latestProgress.completedContractIds + contract.id,
+                    totalDeliveries = latestProgress.totalDeliveries + 1,
+                    totalDistanceMeters = latestProgress.totalDistanceMeters + contract.routeLengthMeters.toLong(),
+                    totalEarnedTomans = latestProgress.totalEarnedTomans + total.toLong(),
+                    bestDeliveryPayout = maxOf(latestProgress.bestDeliveryPayout, total),
+                    bestDeliveryIntegrityPct = maxOf(latestProgress.bestDeliveryIntegrityPct, integrityPct),
+                    fastestDeliverySec = updatedFastest,
+                    cleanDeliveries = latestProgress.cleanDeliveries + if (isCleanRun) 1 else 0,
+                    totalStarsEarned = latestProgress.totalStarsEarned + stars,
+                    bestScore = maxOf(latestProgress.bestScore, deliveryScore),
+                    routeBestTimes = updatedTimes,
+                    routeBestStars = updatedStarsMap
                 )
                 persist(updated)
             }

@@ -16,4 +16,5 @@
     <string name="cd_settings_button">تنظیمات بازی</string>
     <string name="cd_next_track">تعویض رندوم آهنگ</string>
     <string name="cd_bazaar_shop">فروشگاه کافه‌بازار</string>
+    <string name="cd_leaderboard_button">جدول امتیازات و رکوردها</string>
 </resources>

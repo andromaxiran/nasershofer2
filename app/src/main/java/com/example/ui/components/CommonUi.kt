@@ -27,6 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +41,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.NaserDialogue
@@ -54,7 +60,7 @@ import java.util.Locale
 
 fun formatTomans(value: Int): String {
     val nf = NumberFormat.getNumberInstance(Locale.US)
-    return "${nf.format(value)} تومان"
+    return "${nf.format(value)}\u00A0تومان"
 }
 
 @Composable
@@ -80,6 +86,18 @@ fun BalanceChip(
     moneyTomans: Int,
     modifier: Modifier = Modifier
 ) {
+    val formatted = formatTomans(moneyTomans)
+    val baseStyle = MaterialTheme.typography.labelLarge
+    val baseSp = if (baseStyle.fontSize.isSp) baseStyle.fontSize.value else 14f
+    val initialSp = when {
+        formatted.length >= 19 -> (baseSp * 0.72f).coerceAtLeast(10f)
+        formatted.length >= 16 -> (baseSp * 0.80f).coerceAtLeast(10.5f)
+        formatted.length >= 13 -> (baseSp * 0.88f).coerceAtLeast(11.5f)
+        else -> baseSp
+    }
+    var fontSizeSp by remember(formatted, baseSp) { mutableFloatStateOf(initialSp) }
+    val compact = formatted.length >= 13
+
     Surface(
         shape = RoundedCornerShape(50.dp),
         color = NightPlum.copy(alpha = 0.88f),
@@ -87,19 +105,30 @@ fun BalanceChip(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 12.dp,
+                vertical = 7.dp
+            )
         ) {
             Icon(
                 imageVector = Icons.Rounded.AccountBalanceWallet,
                 contentDescription = null,
                 tint = SaffronGold,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp)
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(if (compact) 5.dp else 6.dp))
             Text(
-                text = formatTomans(moneyTomans),
-                style = MaterialTheme.typography.labelLarge,
-                color = WarmIvory
+                text = formatted,
+                style = baseStyle.copy(fontSize = fontSizeSp.sp),
+                color = WarmIvory,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (result.didOverflowWidth && fontSizeSp > 9.5f) {
+                        fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(9.5f)
+                    }
+                }
             )
         }
     }

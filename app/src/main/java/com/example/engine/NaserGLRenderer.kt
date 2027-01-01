@@ -1429,7 +1429,7 @@ class NaserGLRenderer(
         val targetLookX: Float; val targetLookY: Float; val targetLookZ: Float
 
         when (currentScreen) {
-            GameScreen.MAIN_MENU, GameScreen.MARKETPLACE, GameScreen.STORY, GameScreen.SETTINGS, GameScreen.BAZAAR_SHOP -> {
+            GameScreen.MAIN_MENU, GameScreen.MARKETPLACE, GameScreen.STORY, GameScreen.SETTINGS, GameScreen.BAZAAR_SHOP, GameScreen.LEADERBOARD -> {
                 val angle = Math.toRadians((-32f + sin(physics.simTime * 0.25f) * 14f).toDouble()).toFloat()
                 targetCamX = physics.truckX + sin(angle) * 12.5f + rightX * 1.2f
                 targetCamY = physics.truckY + 4.4f

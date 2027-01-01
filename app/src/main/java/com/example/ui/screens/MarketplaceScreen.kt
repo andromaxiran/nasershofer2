@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CargoContract
@@ -137,7 +138,11 @@ fun MarketplaceScreen(
                         )
                     }
                 }
-                BalanceChip(moneyTomans = state.progress.moneyTomans)
+                Spacer(Modifier.width(8.dp))
+                BalanceChip(
+                    moneyTomans = state.progress.moneyTomans,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
             }
             Column(
                 modifier = Modifier
@@ -324,7 +329,10 @@ private fun ContractCard(
                 Text(
                     text = formatTomans(contract.rewardTomans),
                     style = MaterialTheme.typography.titleMedium,
-                    color = SaffronGold
+                    color = SaffronGold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
