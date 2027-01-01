@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.GameScreen
 import com.example.engine.Naser3DViewport
+import com.example.ui.screens.BazaarShopScreen
 import com.example.ui.screens.DeliveryCompleteOverlay
 import com.example.ui.screens.DeliveryFailedOverlay
 import com.example.ui.screens.GameplayScreen
@@ -56,6 +57,7 @@ fun NaserShooferApp(
                 onOpenStory = { viewModel.navigateTo(GameScreen.STORY) },
                 onOpenMarketplace = { viewModel.navigateTo(GameScreen.MARKETPLACE) },
                 onOpenGarage = { viewModel.navigateTo(GameScreen.GARAGE) },
+                onOpenBazaarShop = { viewModel.navigateTo(GameScreen.BAZAAR_SHOP) },
                 onOpenSettings = { viewModel.openSettings(GameScreen.MAIN_MENU) },
                 onToggleSound = viewModel::toggleSound,
                 onToggleMusic = viewModel::toggleMusic
@@ -80,7 +82,16 @@ fun NaserShooferApp(
                 onSelectTab = viewModel::setGarageTab,
                 onPurchaseUpgrade = viewModel::purchaseUpgrade,
                 onSelectLivery = viewModel::selectOrBuyLivery,
+                onOpenBazaarShop = { viewModel.navigateTo(GameScreen.BAZAAR_SHOP) },
                 onTalkToAkbar = viewModel::triggerAkbarMechanicBanter
+            )
+
+            GameScreen.BAZAAR_SHOP -> BazaarShopScreen(
+                state = state,
+                onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) },
+                onConnect = viewModel::connectBazaar,
+                onRestorePurchases = viewModel::restoreBazaarPurchases,
+                onPurchase = viewModel::buyBazaarProduct
             )
 
             GameScreen.SETTINGS -> SettingsScreen(

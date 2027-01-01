@@ -81,6 +81,7 @@ fun GarageScreen(
     onSelectTab: (Int) -> Unit,
     onPurchaseUpgrade: (UpgradeType) -> Unit,
     onSelectLivery: (TruckLivery) -> Unit,
+    onOpenBazaarShop: () -> Unit,
     onTalkToAkbar: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -121,7 +122,14 @@ fun GarageScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = WarmIvory
                 )
-                BalanceChip(moneyTomans = state.progress.moneyTomans)
+                BalanceChip(
+                    moneyTomans = state.progress.moneyTomans,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(50.dp))
+                        .clickable { onOpenBazaarShop() }
+                        .testTag("garage_balance_shop_button")
+                )
             }
 
             Column(

@@ -6,6 +6,7 @@ enum class GameScreen {
     GARAGE,
     STORY,
     SETTINGS,
+    BAZAAR_SHOP,
     GAMEPLAY
 }
 
@@ -191,6 +192,17 @@ data class StorySlide(
     val isRahman: Boolean = false
 )
 
+data class BazaarProduct(
+    val sku: String,
+    val titleFa: String,
+    val subtitleFa: String,
+    val priceLabelFa: String,
+    val bonusTomans: Int,
+    val isConsumable: Boolean,
+    val isFeatured: Boolean = false,
+    val badgeFa: String? = null
+)
+
 data class PlayerProgress(
     val moneyTomans: Int = 1500000,
     val xp: Int = 120,
@@ -215,7 +227,9 @@ data class PlayerProgress(
     val steerSensitivity: Float = 1.0f,
     val vibrationEnabled: Boolean = true,
     val autoHeadlights: Boolean = true,
-    val showFpsCounter: Boolean = false
+    val showFpsCounter: Boolean = false,
+    val vipUnlocked: Boolean = false,
+    val processedPurchaseTokens: Set<String> = emptySet()
 ) {
     val level: Int get() = (xp / 250) + 1
     val xpInLevel: Float get() = (xp % 250) / 250f
@@ -284,5 +298,11 @@ data class GameUiState(
     val garageTab: Int = 0,
     val currentTrackNameFa: String = "",
     val measuredFps: Int = 60,
-    val settingsReturnScreen: GameScreen = GameScreen.MAIN_MENU
+    val settingsReturnScreen: GameScreen = GameScreen.MAIN_MENU,
+    val billingStatusFa: String = "آماده اتصال به کافه‌بازار",
+    val billingConnected: Boolean = false,
+    val billingKeyConfigured: Boolean = false,
+    val billingBusySku: String? = null,
+    val billingNoticeFa: String? = null,
+    val billingNoticeIsError: Boolean = false
 )

@@ -1,9 +1,14 @@
 package com.example.ui
 
 import android.app.Application
+import androidx.activity.result.ActivityResultRegistry
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.SoundEngine
+import com.example.billing.BazaarBillingManager
+import com.example.billing.BazaarConnectionStatus
+import com.example.billing.BazaarProductCatalog
+import com.example.data.BazaarProduct
 import com.example.data.CameraMode
 import com.example.data.CargoContract
 import com.example.data.DeliverySummary
@@ -22,6 +27,7 @@ import com.example.data.TruckLivery
 import com.example.data.UpgradeType
 import com.example.engine.NaserGLRenderer
 import com.example.engine.TruckPhysicsEngine
+import ir.cafebazaar.poolakey.entity.PurchaseInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +38,7 @@ import kotlinx.coroutines.launch
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = GameRepository(application)
+    val billingManager = BazaarBillingManager(application)
     val soundEngine = SoundEngine(application)
     val physics = TruckPhysicsEngine()
 
@@ -45,7 +52,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         GameUiState(
             contracts = GameCatalog.contracts,
             selectedContract = GameCatalog.contracts.first(),
-            activeBiome = RouteBiome.ZAGROS_PASS
+            activeBiome = RouteBiome.ZAGROS_PASS,
+            billingKeyConfigured = billingManager.isKeyConfigured
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -62,6 +70,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val saved = repo.progressFlow.first()
             applyProgress(saved)
+        }
+        viewModelScope.launch {
+            billingManager.status.collect { st ->
+                val (text, connected) = when (st) {
+                    is BazaarConnectionStatus.Idle -> "آماده اتصال به کافه‌بازار" to false
+                    is BazaarConnectionStatus.Connecting -> "در حال اتصال به کافه‌بازار..." to false
+                    is BazaarConnectionStatus.Connected -> "متصل به درگاه کافه‌بازار" to true
+                    is BazaarConnectionStatus.KeyNotConfigured -> "کلید RSA کافه‌بازار تنظیم نشده است" to false
+                    is BazaarConnectionStatus.Failed -> st.messageFa to false
+                }
+                _uiState.update {
+                    it.copy(
+                        billingStatusFa = text,
+                        billingConnected = connected,
+                        billingKeyConfigured = billingManager.isKeyConfigured
+                    )
+                }
+            }
         }
     }
 
@@ -314,6 +340,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         } else if (screen == GameScreen.STORY) {
             soundEngine.engineActive = false
             playStorySlideAudio(GameCatalog.storySlides.first())
+        } else if (screen == GameScreen.BAZAAR_SHOP) {
+            soundEngine.engineActive = false
+            _uiState.update { it.copy(billingNoticeFa = null, billingBusySku = null) }
+            billingManager.connect()
         }
         _uiState.update {
             it.copy(
@@ -584,7 +614,133 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun connectBazaar() {
+        soundEngine.playUiClick()
+        _uiState.update { it.copy(billingNoticeFa = null) }
+        billingManager.connect(onConnected = {
+            _uiState.update {
+                it.copy(
+                    billingNoticeFa = "اتصال به کافه‌بازار با موفقیت برقرار شد.",
+                    billingNoticeIsError = false
+                )
+            }
+        })
+    }
+
+    fun buyBazaarProduct(registry: ActivityResultRegistry, product: BazaarProduct) {
+        soundEngine.playUiClick(high = true)
+        _uiState.update {
+            it.copy(
+                billingBusySku = product.sku,
+                billingNoticeFa = null,
+                billingNoticeIsError = false
+            )
+        }
+        billingManager.purchase(
+            registry = registry,
+            product = product,
+            onSuccess = { purchaseInfo ->
+                grantBazaarPurchase(product, purchaseInfo)
+                _uiState.update { it.copy(billingBusySku = null) }
+            },
+            onCanceled = {
+                _uiState.update {
+                    it.copy(
+                        billingBusySku = null,
+                        billingNoticeFa = "خرید لغو شد.",
+                        billingNoticeIsError = false
+                    )
+                }
+            },
+            onError = { messageFa ->
+                _uiState.update {
+                    it.copy(
+                        billingBusySku = null,
+                        billingNoticeFa = messageFa,
+                        billingNoticeIsError = true
+                    )
+                }
+            }
+        )
+    }
+
+    fun restoreBazaarPurchases() {
+        soundEngine.playUiClick()
+        _uiState.update { it.copy(billingNoticeFa = "در حال بررسی خریدهای قبلی در کافه‌بازار...", billingNoticeIsError = false) }
+        billingManager.queryPurchasedProducts(
+            onResult = { purchases ->
+                var restoredCount = 0
+                for (purchase in purchases) {
+                    val product = BazaarProductCatalog.bySku(purchase.productId) ?: continue
+                    if (product.isConsumable) {
+                        billingManager.consume(
+                            purchaseToken = purchase.purchaseToken,
+                            onConsumed = { grantBazaarPurchase(product, purchase) },
+                            onFailed = { /* leave unconsumed for next retry */ }
+                        )
+                        restoredCount++
+                    } else if (!(_uiState.value.progress.vipUnlocked) || purchase.purchaseToken !in _uiState.value.progress.processedPurchaseTokens) {
+                        grantBazaarPurchase(product, purchase)
+                        restoredCount++
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        billingNoticeFa = if (restoredCount > 0) {
+                            "$restoredCount خرید قبلی بازیابی و اعمال شد!"
+                        } else {
+                            "خرید قبلی بازیابی‌نشده‌ای یافت نشد."
+                        },
+                        billingNoticeIsError = false
+                    )
+                }
+            },
+            onFailed = { messageFa ->
+                _uiState.update {
+                    it.copy(
+                        billingNoticeFa = messageFa,
+                        billingNoticeIsError = true
+                    )
+                }
+            }
+        )
+    }
+
+    private fun grantBazaarPurchase(product: BazaarProduct, purchase: PurchaseInfo) {
+        val token = purchase.purchaseToken
+        val current = _uiState.value.progress
+        if (token.isNotBlank() && token in current.processedPurchaseTokens) {
+            return
+        }
+        val newTokens = if (token.isNotBlank()) current.processedPurchaseTokens + token else current.processedPurchaseTokens
+        val updated = if (product.sku == BazaarProductCatalog.SKU_VIP_SUPPORT_PACK) {
+            val allLiveries = GameCatalog.liveries.map { it.id }.toSet()
+            current.copy(
+                moneyTomans = current.moneyTomans + product.bonusTomans,
+                ownedLiveryIds = current.ownedLiveryIds + allLiveries,
+                vipUnlocked = true,
+                processedPurchaseTokens = newTokens,
+                xp = current.xp + 200
+            )
+        } else {
+            current.copy(
+                moneyTomans = current.moneyTomans + product.bonusTomans,
+                processedPurchaseTokens = newTokens
+            )
+        }
+        persist(updated)
+        soundEngine.playFanfare()
+        _uiState.update {
+            it.copy(
+                billingNoticeFa = "خرید «${product.titleFa}» با موفقیت فعال شد!",
+                billingNoticeIsError = false
+            )
+        }
+        showDialogue("ایول رفیق! دستت درد نکنه، حالا خاورو می‌ترکونیم!", NaserMood.LAUGHING)
+    }
+
     override fun onCleared() {
+        billingManager.disconnect()
         soundEngine.release()
         super.onCleared()
     }

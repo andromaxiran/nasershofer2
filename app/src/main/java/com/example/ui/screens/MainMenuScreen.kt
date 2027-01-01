@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ fun MainMenuScreen(
     onOpenStory: () -> Unit,
     onOpenMarketplace: () -> Unit,
     onOpenGarage: () -> Unit,
+    onOpenBazaarShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleMusic: () -> Unit
@@ -349,32 +351,62 @@ fun MainMenuScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Story Mode CTA Button
-            Button(
-                onClick = onOpenStory,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DeepLapis,
-                    contentColor = WarmIvory
-                ),
+            // Story Mode & Cafe Bazaar Store row
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-                    .height(52.dp)
-                    .border(1.5.dp, SaffronGold.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
-                    .testTag("open_story_button")
+                    .widthIn(max = 600.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoStories,
-                    contentDescription = null,
-                    tint = SaffronGold,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "حالت داستانی (ماجراهای ناصر و خاور بنز)",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Button(
+                    onClick = onOpenStory,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DeepLapis,
+                        contentColor = WarmIvory
+                    ),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(52.dp)
+                        .border(1.5.dp, SaffronGold.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                        .testTag("open_story_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoStories,
+                        contentDescription = null,
+                        tint = SaffronGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "حالت داستانی",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+
+                Button(
+                    onClick = onOpenBazaarShop,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = com.example.ui.theme.EmeraldOk,
+                        contentColor = ObsidianAsphalt
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .testTag("menu_bazaar_shop_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = stringResource(R.string.cd_bazaar_shop),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "فروشگاه بازار",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
             }
         }
     }

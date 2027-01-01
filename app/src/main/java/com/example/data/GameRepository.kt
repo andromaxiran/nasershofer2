@@ -46,6 +46,8 @@ class GameRepository(private val context: Context) {
         val VIBRATION_ON = booleanPreferencesKey("vibration_on")
         val AUTO_HEADLIGHTS = booleanPreferencesKey("auto_headlights")
         val SHOW_FPS = booleanPreferencesKey("show_fps")
+        val VIP_UNLOCKED = booleanPreferencesKey("vip_unlocked")
+        val PROCESSED_TOKENS = stringSetPreferencesKey("processed_purchase_tokens")
     }
 
     val progressFlow: Flow<PlayerProgress> = context.naserDataStore.data.map { prefs ->
@@ -79,7 +81,9 @@ class GameRepository(private val context: Context) {
             steerSensitivity = (prefs[Keys.STEER_SENSITIVITY] ?: 1.0f).coerceIn(0.6f, 1.6f),
             vibrationEnabled = prefs[Keys.VIBRATION_ON] ?: true,
             autoHeadlights = prefs[Keys.AUTO_HEADLIGHTS] ?: true,
-            showFpsCounter = prefs[Keys.SHOW_FPS] ?: false
+            showFpsCounter = prefs[Keys.SHOW_FPS] ?: false,
+            vipUnlocked = prefs[Keys.VIP_UNLOCKED] ?: false,
+            processedPurchaseTokens = prefs[Keys.PROCESSED_TOKENS] ?: emptySet()
         )
     }
 
@@ -110,6 +114,8 @@ class GameRepository(private val context: Context) {
             prefs[Keys.VIBRATION_ON] = progress.vibrationEnabled
             prefs[Keys.AUTO_HEADLIGHTS] = progress.autoHeadlights
             prefs[Keys.SHOW_FPS] = progress.showFpsCounter
+            prefs[Keys.VIP_UNLOCKED] = progress.vipUnlocked
+            prefs[Keys.PROCESSED_TOKENS] = progress.processedPurchaseTokens
         }
     }
 
