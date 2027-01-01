@@ -199,69 +199,59 @@ object WorldBuilder {
 
             val valleyDrop0 = valleyDropAt(z)
             val valleyDrop1 = valleyDropAt(z1)
+            val ridgeBoost = when (biome) {
+                RouteBiome.ZAGROS_PASS -> 1.32f
+                RouteBiome.CASPIAN_FOREST -> 1.18f
+                RouteBiome.ISFAHAN_TERMINAL -> 0.88f
+                RouteBiome.SHIRAZ_VILLAGE -> 0.96f
+                RouteBiome.KAVIR_DESERT -> 0.72f
+            }
             for (side in listOf(-1f, 1f)) {
                 val tCol = if (segIdx % 2 == 0) biome.terrainColor else biome.terrainAltColor
-                val innerX0 = x0 + side * sw
-                val innerX1 = x1 + side * sw
-                val vergeX0 = x0 + side * (sw + 7.5f)
-                val vergeX1 = x1 + side * (sw + 7.5f)
-                val midX0 = x0 + side * 46f
-                val midX1 = x1 + side * 46f
-                val farX0 = x0 + side * 140f
-                val farX1 = x1 + side * 140f
-
-                val vergeY0 = y0 - 0.36f + valleyDrop0 * 0.52f
-                val vergeY1 = y1 - 0.36f + valleyDrop1 * 0.52f
-                val midY0 = y0 + valleyDrop0 + sin(z * 0.03f + side) * 2.6f
-                val midY1 = y1 + valleyDrop1 + sin(z1 * 0.03f + side) * 2.6f
-                val peakBoost = if (biome == RouteBiome.ZAGROS_PASS || biome == RouteBiome.CASPIAN_FOREST) 38f else 20f
-                val farY0 = midY0 + peakBoost + abs(sin(z * 0.017f + side * 1.4f)) * 30f
-                val farY1 = midY1 + peakBoost + abs(sin(z1 * 0.017f + side * 1.4f)) * 30f
-
-                if (side > 0) {
-                    m.quad(
-                        Vec3(innerX0, y0 - 0.25f + valleyDrop0 * 0.12f, z), Vec3(inner1X(innerX1), y1 - 0.25f + valleyDrop1 * 0.12f, z1),
-                        Vec3(vergeX1, vergeY1, z1), Vec3(vergeX0, vergeY0, z),
-                        Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
-                    )
-                    m.quad(
-                        Vec3(vergeX0, vergeY0, z), Vec3(vergeX1, vergeY1, z1),
-                        Vec3(midX1, midY1, z1), Vec3(midX0, midY0, z),
-                        Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
-                    )
-                    m.quad(
-                        Vec3(midX0, midY0, z), Vec3(midX1, midY1, z1),
-                        Vec3(farX1, farY1, z1), Vec3(farX0, farY0, z),
-                        Math3D.colorToRgb(biome.mountainColor), roughness = 0.96f, detailType = 2f
-                    )
-                } else {
-                    m.quad(
-                        Vec3(vergeX0, vergeY0, z), Vec3(vergeX1, vergeY1, z1),
-                        Vec3(innerX1, y1 - 0.25f + valleyDrop1 * 0.12f, z1), Vec3(innerX0, y0 - 0.25f + valleyDrop0 * 0.12f, z),
-                        Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
-                    )
-                    m.quad(
-                        Vec3(midX0, midY0, z), Vec3(midX1, midY1, z1),
-                        Vec3(vergeX1, vergeY1, z1), Vec3(vergeX0, vergeY0, z),
-                        Math3D.colorToRgb(tCol), roughness = 0.94f, detailType = 2f
-                    )
-                    m.quad(
-                        Vec3(farX0, farY0, z), Vec3(farX1, farY1, z1),
-                        Vec3(midX1, midY1, z1), Vec3(midX0, midY0, z),
-                        Math3D.colorToRgb(biome.mountainColor), roughness = 0.96f, detailType = 2f
-                    )
+                val dists = floatArrayOf(sw, sw + 8.5f, 34f, 78f, 148f, 238f)
+                val pts0 = Array(6) { idx ->
+                    val d = dists[idx]
+                    val px = x0 + side * d
+                    val py = terrainSurfaceY(z, y0, d, side, valleyDrop0, seed, ridgeBoost)
+                    Vec3(px, py, z)
+                }
+                val pts1 = Array(6) { idx ->
+                    val d = dists[idx]
+                    val px = x1 + side * d
+                    val py = terrainSurfaceY(z1, y1, d, side, valleyDrop1, seed, ridgeBoost)
+                    Vec3(px, py, z1)
+                }
+                for (strip in 0 until 5) {
+                    val col = when {
+                        strip <= 1 -> Math3D.colorToRgb(tCol)
+                        strip == 2 -> Math3D.colorToRgb(biome.terrainAltColor)
+                        else -> Math3D.colorToRgb(biome.mountainColor)
+                    }
+                    if (side > 0) {
+                        m.quad(pts0[strip], pts1[strip], pts1[strip + 1], pts0[strip + 1], col, roughness = 0.95f, detailType = 2f)
+                    } else {
+                        m.quad(pts0[strip + 1], pts1[strip + 1], pts1[strip], pts0[strip], col, roughness = 0.95f, detailType = 2f)
+                    }
                 }
             }
 
-            // Grass tufts & wildflowers cleanly outside the shoulder
-            if (segIdx % 2 == 0 && !viaduct && !RoadSpline.isInTunnel(z)) {
+            // Dense procedural grass blade tufts, bushes & wildflowers cleanly outside the shoulder
+            if (!viaduct && !RoadSpline.isInTunnel(z)) {
                 for (side in listOf(-1f, 1f)) {
-                    val gz = z + rng.nextFloat() * 4f
-                    val gx = RoadSpline.centerX(gz, seed) + side * (sw + 1.1f + rng.nextFloat() * 3.5f)
-                    val gy = RoadSpline.elevationY(gz, seed) - 0.20f
-                    val grassCol = if (biome == RouteBiome.KAVIR_DESERT) 0xFF8C9654.toInt() else 0xFF3E7D44.toInt()
-                    if (!intrudesRoad(gx, gz, 0.9f, 0.9f, seed, RoadSpline.GUARDRAIL_OFFSET + 1.3f) && !nearRoadsideSign(gx, gz)) {
-                        addGrassAndFlowers(m, gx, gy, gz, grassCol, rng)
+                    val gz = z + rng.nextFloat() * 5.0f
+                    val gx = RoadSpline.centerX(gz, seed) + side * (sw + 1.0f + rng.nextFloat() * 5.8f)
+                    val gy = RoadSpline.elevationY(gz, seed) - 0.22f
+                    val grassCol = when (biome) {
+                        RouteBiome.KAVIR_DESERT -> 0xFF8C924E.toInt()
+                        RouteBiome.CASPIAN_FOREST -> 0xFF2E6E3B.toInt()
+                        else -> 0xFF3E7D44.toInt()
+                    }
+                    if (!intrudesRoad(gx, gz, 0.9f, 0.9f, seed, RoadSpline.GUARDRAIL_OFFSET + 1.25f) && !nearRoadsideSign(gx, gz)) {
+                        if (segIdx % 2 == 0) {
+                            addGrassAndFlowers(m, gx, gy, gz, grassCol, biome != RouteBiome.KAVIR_DESERT, rng)
+                        } else if (rng.nextFloat() < 0.72f) {
+                            addLushBush(m, gx + side * (1.2f + rng.nextFloat() * 2.5f), gy, gz, 0.75f + rng.nextFloat() * 0.55f, grassCol, biome != RouteBiome.KAVIR_DESERT, rng)
+                        }
                     }
                 }
             }
@@ -307,24 +297,24 @@ object WorldBuilder {
                     }
                 }
 
-                // Sculpted midground hills (تپه) & tall peaks (کوه) pushed clear of S-curves!
+                // Sculpted midground hills (تپه) & multi-ridge jagged peaks (کوه) pushed clear of S-curves!
                 if (segIdx % 9 == 0) {
                     val hillSide = if (segIdx % 18 == 0) 1f else -1f
                     val hz = z + 10f
                     val hBaseX = RoadSpline.centerX(hz, seed)
                     val hBaseY = RoadSpline.elevationY(hz, seed)
-                    val hillRadius = 15f + rng.nextFloat() * 7f
-                    val hx = hBaseX + hillSide * (56f + rng.nextFloat() * 18f)
+                    val hillRadius = 16f + rng.nextFloat() * 8f
+                    val hx = hBaseX + hillSide * (56f + rng.nextFloat() * 20f)
                     if (!intrudesRoad(hx, hz, hillRadius * 1.3f, hillRadius * 1.5f, seed, RoadSpline.GUARDRAIL_OFFSET + 6.0f)) {
-                        addRollingHill(m, hx, hBaseY - 1.8f, hz, hillRadius, biome.terrainAltColor)
+                        addRollingHill(m, hx, hBaseY - 2.2f, hz, hillRadius, biome.terrainAltColor)
                     }
                     val mz = z + 15f
                     val mBaseX = RoadSpline.centerX(mz, seed)
                     val mBaseY = RoadSpline.elevationY(mz, seed)
-                    val peakH = 26f + rng.nextFloat() * 16f
-                    val mx = mBaseX - hillSide * (84f + rng.nextFloat() * 24f)
+                    val peakH = 38f + rng.nextFloat() * 28f
+                    val mx = mBaseX - hillSide * (92f + rng.nextFloat() * 34f)
                     if (!intrudesRoad(mx, mz, peakH * 0.85f, peakH * 0.85f, seed, RoadSpline.GUARDRAIL_OFFSET + 8.0f)) {
-                        addMountainPeak(m, mx, mBaseY - 2.2f, mz, peakH, biome.mountainColor)
+                        addMountainPeak(m, mx, mBaseY - 2.8f, mz, peakH, biome.mountainColor)
                     }
                 }
             }
@@ -466,6 +456,53 @@ object WorldBuilder {
         return -16.5f * inS * outS
     }
 
+    private fun terrainSurfaceY(
+        z: Float,
+        roadY: Float,
+        distFromRoad: Float,
+        side: Float,
+        valleyDrop: Float,
+        seed: Float,
+        ridgeBoost: Float
+    ): Float {
+        val sw = RoadSpline.ROAD_HALF_WIDTH + 2.4f
+        if (distFromRoad <= sw + 0.1f) {
+            return roadY - 0.25f + valleyDrop * 0.12f
+        }
+        val d = distFromRoad - sw
+        val foothill = (sin(z * 0.028f + side * 1.4f + seed) * 0.6f + cos(z * 0.013f - side * 0.9f) * 0.4f) *
+            (d * 0.12f).coerceAtMost(9.5f)
+        val ridgeWave = abs(sin(z * 0.017f + side * 1.8f + seed * 0.6f)) * 0.62f +
+            abs(cos(z * 0.031f - side * 0.7f + seed * 1.3f)) * 0.38f
+        val canyonSwell = (sin(z * 0.0085f + side * 2.1f) * 0.5f + 0.5f)
+        return when {
+            distFromRoad < 20f -> roadY - 0.36f + valleyDrop * 0.48f + foothill * 0.32f
+            distFromRoad < 42f -> roadY + valleyDrop * 0.92f + foothill + (ridgeWave * 4.5f)
+            distFromRoad < 90f -> roadY + valleyDrop * 0.5f + (16f + ridgeWave * 24f + canyonSwell * 12f) * ridgeBoost
+            distFromRoad < 165f -> roadY + (36f + ridgeWave * 46f + canyonSwell * 22f) * ridgeBoost
+            else -> roadY + (58f + ridgeWave * 68f + canyonSwell * 32f) * ridgeBoost
+        }
+    }
+
+    private fun terrainSurfaceNormal(
+        z: Float,
+        roadY: Float,
+        distFromRoad: Float,
+        side: Float,
+        valleyDrop: Float,
+        seed: Float,
+        ridgeBoost: Float
+    ): Vec3 {
+        val hC = terrainSurfaceY(z, roadY, distFromRoad, side, valleyDrop, seed, ridgeBoost)
+        val hD = terrainSurfaceY(z, roadY, distFromRoad + 4.0f, side, valleyDrop, seed, ridgeBoost)
+        val hZ = terrainSurfaceY(z + 4.0f, roadY, distFromRoad, side, valleyDropAt(z + 4.0f), seed, ridgeBoost)
+        val dx = side * 4.0f
+        val vD = Vec3(dx, hD - hC, 0f)
+        val vZ = Vec3(0f, hZ - hC, 4.0f)
+        val n = if (side > 0f) vZ.cross(vD) else vD.cross(vZ)
+        return if (n.y < 0f) Vec3(-n.x, -n.y, -n.z).normalized() else n.normalized()
+    }
+
     private fun intrudesRoad(
         cx: Float,
         cz: Float,
@@ -502,44 +539,96 @@ object WorldBuilder {
 
     private fun inner1X(v: Float) = v
 
-    private fun addGrassAndFlowers(m: MeshBuilder, x: Float, y: Float, z: Float, grassCol: Int, rng: Random) {
-        m.addSphere(x, y + 0.24f, z, 0.55f, 0.35f, 0.55f, 5, 6, grassCol, roughness = 0.92f)
-        m.addSphere(x + 0.35f, y + 0.18f, z + 0.3f, 0.42f, 0.28f, 0.42f, 5, 6, 0xFF4C8C4A.toInt(), roughness = 0.9f)
-        if (rng.nextFloat() < 0.7f) {
+    private fun addGrassAndFlowers(
+        m: MeshBuilder,
+        x: Float,
+        y: Float,
+        z: Float,
+        grassCol: Int,
+        withFlowers: Boolean,
+        rng: Random
+    ) {
+        val lightBlade = 0xFF5FA348.toInt()
+        val rgbDark = Math3D.colorToRgb(grassCol)
+        val rgbLight = Math3D.colorToRgb(lightBlade)
+        // Crossed multi-blade procedural grass tufts with GPU wind sway (detailType = 9)
+        for (i in 0..1) {
+            val ox = x + (rng.nextFloat() - 0.5f) * 1.2f
+            val oz = z + (rng.nextFloat() - 0.5f) * 1.2f
+            val h = 0.58f + rng.nextFloat() * 0.45f
+            val w = 0.28f + rng.nextFloat() * 0.14f
+            val ang = rng.nextFloat() * 3.14f
+            val ca = cos(ang)
+            val sa = sin(ang)
+            val col = if (i % 2 == 0) rgbDark else rgbLight
+            m.tri(
+                Vec3(ox - ca * w, y, oz - sa * w),
+                Vec3(ox + ca * w, y, oz + sa * w),
+                Vec3(ox + sa * 0.08f, y + h, oz - ca * 0.08f),
+                col, roughness = 0.78f, detailType = 9f, customNormal = Vec3(0f, 1f, 0f)
+            )
+            m.tri(
+                Vec3(ox + sa * w, y, oz - ca * w),
+                Vec3(ox - sa * w, y, oz + ca * w),
+                Vec3(ox - ca * 0.06f, y + h * 0.9f, oz + sa * 0.06f),
+                col, roughness = 0.78f, detailType = 9f, customNormal = Vec3(0f, 1f, 0f)
+            )
+        }
+        if (withFlowers && rng.nextFloat() < 0.78f) {
             val flowerColors = listOf(0xFFFF4B5C.toInt(), 0xFFFFD140.toInt(), 0xFFD96BFF.toInt(), 0xFFFF8C42.toInt())
             val fc = flowerColors[rng.nextInt(flowerColors.size)]
-            m.addSphere(x + 0.15f, y + 0.44f, z + 0.1f, 0.16f, 0.14f, 0.16f, 5, 6, fc, emissive = 0.18f, roughness = 0.6f)
-            m.addSphere(x - 0.18f, y + 0.40f, z - 0.15f, 0.14f, 0.12f, 0.14f, 5, 6, 0xFFFFE066.toInt(), emissive = 0.18f, roughness = 0.6f)
+            m.addSphere(x + 0.25f, y + 0.52f, z + 0.18f, 0.18f, 0.14f, 0.18f, 4, 4, fc, emissive = 0.16f, roughness = 0.6f, detailType = 9f)
+            m.addSphere(x - 0.22f, y + 0.44f, z - 0.20f, 0.15f, 0.12f, 0.15f, 4, 4, 0xFFFFE066.toInt(), emissive = 0.16f, roughness = 0.6f, detailType = 9f)
+        }
+    }
+
+    private fun addLushBush(
+        m: MeshBuilder,
+        x: Float,
+        y: Float,
+        z: Float,
+        scale: Float,
+        baseCol: Int,
+        withFlowers: Boolean,
+        rng: Random
+    ) {
+        val altLeaf = 0xFF4F8A42.toInt()
+        m.addSphere(x, y + 0.48f * scale, z, 1.00f * scale, 0.70f * scale, 0.95f * scale, 4, 5, baseCol, roughness = 0.84f, detailType = 9f)
+        m.addSphere(x + 0.46f * scale, y + 0.36f * scale, z + 0.28f * scale, 0.74f * scale, 0.54f * scale, 0.72f * scale, 4, 4, altLeaf, roughness = 0.84f, detailType = 9f)
+        if (withFlowers && rng.nextFloat() < 0.55f) {
+            m.addSphere(x + 0.18f * scale, y + 0.88f * scale, z + 0.12f * scale, 0.16f * scale, 0.14f * scale, 0.16f * scale, 3, 4, 0xFFFF7043.toInt(), roughness = 0.65f, detailType = 9f)
         }
     }
 
     private fun addRollingHill(m: MeshBuilder, x: Float, y: Float, z: Float, radius: Float, col: Int) {
-        m.addSphere(x, y, z, radius * 1.25f, radius * 0.65f, radius * 1.4f, 8, 10, col, roughness = 0.95f, detailType = 2f, halfDome = false)
+        m.addSphere(x, y, z, radius * 1.35f, radius * 0.72f, radius * 1.55f, 6, 7, col, roughness = 0.95f, detailType = 2f, halfDome = false)
     }
 
     private fun addMountainPeak(m: MeshBuilder, x: Float, y: Float, z: Float, height: Float, col: Int) {
-        m.addCylinder(x, y + height * 0.45f, z, height * 0.82f, height * 0.08f, height, 7, col, 'Y', roughness = 0.96f, detailType = 2f)
-        m.addCylinder(x, y + height * 0.86f, z, height * 0.22f, height * 0.04f, height * 0.22f, 7, 0xFFF4EFE8.toInt(), 'Y', roughness = 0.7f)
+        // Multi-ridge sculpted mountain massif (primary summit + offset buttress spur)
+        m.addCylinder(x, y + height * 0.44f, z, height * 0.88f, height * 0.08f, height, 6, col, 'Y', roughness = 0.96f, detailType = 2f)
+        m.addCylinder(x + height * 0.34f, y + height * 0.28f, z + height * 0.20f, height * 0.58f, height * 0.07f, height * 0.66f, 6, col, 'Y', roughness = 0.96f, detailType = 2f)
     }
 
     private fun addCypressOrPine(m: MeshBuilder, x: Float, y: Float, z: Float, scale: Float, leafCol: Int) {
-        m.addCylinder(x, y + 1.1f * scale, z, 0.22f * scale, 0.14f * scale, 2.2f * scale, 6, 0xFF5C3E2A.toInt(), 'Y', roughness = 0.9f)
-        m.addCylinder(x, y + 3.2f * scale, z, 1.35f * scale, 0.22f * scale, 3.2f * scale, 8, leafCol, 'Y', roughness = 0.85f)
-        m.addCylinder(x, y + 5.2f * scale, z, 0.95f * scale, 0.08f * scale, 2.8f * scale, 8, leafCol, 'Y', roughness = 0.85f)
+        m.addCylinder(x, y + 1.1f * scale, z, 0.22f * scale, 0.14f * scale, 2.2f * scale, 5, 0xFF5C3E2A.toInt(), 'Y', roughness = 0.9f)
+        m.addCylinder(x, y + 3.2f * scale, z, 1.35f * scale, 0.22f * scale, 3.2f * scale, 6, leafCol, 'Y', roughness = 0.85f, detailType = 9f)
+        m.addCylinder(x, y + 5.2f * scale, z, 0.95f * scale, 0.08f * scale, 2.8f * scale, 6, leafCol, 'Y', roughness = 0.85f, detailType = 9f)
     }
 
     private fun addBroadLeafTree(m: MeshBuilder, x: Float, y: Float, z: Float, scale: Float, leafCol: Int) {
-        m.addCylinder(x, y + 1.2f * scale, z, 0.24f * scale, 0.16f * scale, 2.4f * scale, 6, 0xFF6B462C.toInt(), 'Y', roughness = 0.9f)
-        m.addSphere(x, y + 3.4f * scale, z, 1.9f * scale, 1.55f * scale, 1.85f * scale, 7, 8, leafCol, roughness = 0.86f)
-        m.addSphere(x + 0.9f * scale, y + 2.9f * scale, z + 0.5f, 1.25f * scale, 1.1f * scale, 1.25f * scale, 6, 7, 0xFF679C4E.toInt(), roughness = 0.86f)
+        m.addCylinder(x, y + 1.2f * scale, z, 0.24f * scale, 0.16f * scale, 2.4f * scale, 5, 0xFF6B462C.toInt(), 'Y', roughness = 0.9f)
+        m.addSphere(x, y + 3.4f * scale, z, 1.9f * scale, 1.55f * scale, 1.85f * scale, 5, 6, leafCol, roughness = 0.86f, detailType = 9f)
+        m.addSphere(x + 0.9f * scale, y + 2.9f * scale, z + 0.5f, 1.25f * scale, 1.1f * scale, 1.25f * scale, 4, 5, 0xFF679C4E.toInt(), roughness = 0.86f, detailType = 9f)
     }
 
     private fun addDesertBoulder(m: MeshBuilder, x: Float, y: Float, z: Float, r: Float, col: Int) {
-        m.addSphere(x, y + r * 0.45f, z, r * 1.15f, r * 0.72f, r * 0.95f, 6, 7, col, roughness = 0.94f, detailType = 2f)
+        m.addSphere(x, y + r * 0.45f, z, r * 1.15f, r * 0.72f, r * 0.95f, 5, 5, col, roughness = 0.94f, detailType = 2f)
     }
 
     private fun addDesertShrub(m: MeshBuilder, x: Float, y: Float, z: Float, col: Int) {
-        m.addSphere(x, y + 0.55f, z, 0.95f, 0.65f, 0.95f, 5, 7, col, roughness = 0.9f)
+        m.addSphere(x, y + 0.45f, z, 0.92f, 0.58f, 0.88f, 4, 5, col, roughness = 0.88f, detailType = 9f)
+        m.addSphere(x + 0.45f, y + 0.34f, z - 0.2f, 0.58f, 0.42f, 0.58f, 4, 4, 0xFF949E5A.toInt(), roughness = 0.88f, detailType = 9f)
     }
 
     private fun addRoadsideShop(m: MeshBuilder, x: Float, y: Float, z: Float, facingLeft: Boolean, variant: Int) {
@@ -616,7 +705,7 @@ object WorldBuilder {
     private fun addHighwayLampPost(m: MeshBuilder, x: Float, y: Float, z: Float, armDir: Float) {
         m.addCylinder(x, y + 4.2f, z, 0.14f, 0.10f, 8.4f, 6, 0xFF474E5C.toInt(), 'Y', metallic = 0.7f, roughness = 0.4f)
         m.addBox(x + armDir * 1.4f, y + 8.3f, z, 2.8f, 0.16f, 0.22f, 0xFF474E5C.toInt(), metallic = 0.7f, roughness = 0.4f)
-        m.addBox(x + armDir * 2.5f, y + 8.18f, z, 0.65f, 0.14f, 0.36f, 0xFFFFE4A3.toInt(), emissive = 1.25f, detailType = 3f)
+        m.addBox(x + armDir * 2.5f, y + 8.18f, z, 0.65f, 0.14f, 0.36f, 0xFFFFE4A3.toInt(), emissive = 1.45f, detailType = 11f)
     }
 
     private fun addHighwaySignGantry(
@@ -694,9 +783,9 @@ object WorldBuilder {
         val yellow = 0xFFFFB703.toInt()
         val containerColors = listOf(0xFF0E7C7B.toInt(), 0xFFD95B26.toInt(), 0xFF264653.toInt(), 0xFFE9A03B.toInt())
 
-        m.addBox(cx - 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f)
-        m.addBox(cx + 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f)
-        m.addBeveledBox(cx, cy + 9.6f, cz, 24.4f, 2.6f, 3.4f, 0.15f, brick, roughness = 0.85f)
+        m.addBox(cx - 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
+        m.addBox(cx + 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
+        m.addBeveledBox(cx, cy + 9.6f, cz, 24.4f, 2.6f, 3.4f, 0.15f, brick, roughness = 0.85f, detailType = 10f)
         m.addBox(cx, cy + 9.6f, cz, 14.5f, 1.0f, 3.6f, if (isOrigin) 0xFF14B8A6.toInt() else 0xFFFF8C1A.toInt(), emissive = 0.65f, detailType = 3f)
 
         for (i in 0..3) {
@@ -748,7 +837,7 @@ object WorldBuilder {
                 m.quad(
                     Vec3(wx0, y0 - 0.2f, z), Vec3(wx1, y1 - 0.2f, zNext),
                     Vec3(wx1, y1 + 8.6f, zNext), Vec3(wx0, y0 + 8.6f, z),
-                    Math3D.colorToRgb(wallCol), roughness = 0.9f, customNormal = n
+                    Math3D.colorToRgb(wallCol), roughness = 0.9f, detailType = 10f, customNormal = n
                 )
             }
             m.addBox(midX, midY + 9.2f, midZ, 24.0f, 3.0f, step + 0.8f, rock, roughness = 0.95f, detailType = 2f)
@@ -762,9 +851,9 @@ object WorldBuilder {
         val m = MeshBuilder()
         val white = 0xFFF3F5F7.toInt()
         val bumper = 0xFF1F222A.toInt()
-        m.addBeveledBox(0f, 0.62f, 0f, 1.68f, 0.56f, 3.85f, 0.09f, white, metallic = 0.45f, roughness = 0.30f)
-        m.addBeveledBox(0f, 1.15f, -0.15f, 1.46f, 0.52f, 1.95f, 0.08f, white, metallic = 0.45f, roughness = 0.30f)
-        m.addBox(0f, 1.15f, -0.15f, 1.50f, 0.38f, 1.68f, 0xFF1A3A4A.toInt(), metallic = 0.8f, roughness = 0.1f, detailType = 4f)
+        m.addBeveledBox(0f, 0.62f, 0f, 1.68f, 0.56f, 3.85f, 0.09f, white, metallic = 0.68f, roughness = 0.20f)
+        m.addBeveledBox(0f, 1.15f, -0.15f, 1.46f, 0.52f, 1.95f, 0.08f, white, metallic = 0.68f, roughness = 0.20f)
+        m.addBox(0f, 1.15f, -0.15f, 1.50f, 0.38f, 1.68f, 0xFF1A3A4A.toInt(), metallic = 0.88f, roughness = 0.08f, detailType = 4f)
         m.addBox(0f, 0.46f, 1.94f, 1.68f, 0.22f, 0.14f, bumper)
         m.addBox(0f, 0.46f, -1.94f, 1.68f, 0.22f, 0.14f, bumper)
         addCarWheelsAndLights(m, 0.78f, 1.18f, 1.95f)
@@ -775,11 +864,11 @@ object WorldBuilder {
         val m = MeshBuilder()
         val cream = 0xFFF2E2BA.toInt()
         val chrome = 0xFFE6ECF2.toInt()
-        m.addBeveledBox(0f, 0.65f, 0f, 1.72f, 0.58f, 4.15f, 0.07f, cream, metallic = 0.55f, roughness = 0.26f)
-        m.addBeveledBox(0f, 1.18f, -0.1f, 1.48f, 0.52f, 1.85f, 0.07f, cream, metallic = 0.55f, roughness = 0.26f)
-        m.addBox(0f, 1.18f, -0.1f, 1.52f, 0.36f, 1.55f, 0xFF1A3A4A.toInt(), metallic = 0.8f, roughness = 0.1f, detailType = 4f)
-        m.addBox(0f, 0.46f, 2.10f, 1.74f, 0.20f, 0.14f, chrome, metallic = 0.92f, roughness = 0.16f)
-        m.addBox(0f, 0.46f, -2.10f, 1.74f, 0.20f, 0.14f, chrome, metallic = 0.92f, roughness = 0.16f)
+        m.addBeveledBox(0f, 0.65f, 0f, 1.72f, 0.58f, 4.15f, 0.07f, cream, metallic = 0.72f, roughness = 0.18f)
+        m.addBeveledBox(0f, 1.18f, -0.1f, 1.48f, 0.52f, 1.85f, 0.07f, cream, metallic = 0.72f, roughness = 0.18f)
+        m.addBox(0f, 1.18f, -0.1f, 1.52f, 0.36f, 1.55f, 0xFF1A3A4A.toInt(), metallic = 0.88f, roughness = 0.08f, detailType = 4f)
+        m.addBox(0f, 0.46f, 2.10f, 1.74f, 0.20f, 0.14f, chrome, metallic = 0.96f, roughness = 0.12f)
+        m.addBox(0f, 0.46f, -2.10f, 1.74f, 0.20f, 0.14f, chrome, metallic = 0.96f, roughness = 0.12f)
         m.addBox(0f, 0.70f, 2.09f, 0.82f, 0.22f, 0.06f, 0xFF282B34.toInt(), metallic = 0.6f)
         addCarWheelsAndLights(m, 0.80f, 1.24f, 2.09f)
         return m.uploadToGpu()
@@ -788,9 +877,9 @@ object WorldBuilder {
     private fun buildPeugeotMesh(): GpuMesh {
         val m = MeshBuilder()
         val silver = 0xFFB8C2CC.toInt()
-        m.addBeveledBox(0f, 0.64f, 0f, 1.82f, 0.56f, 4.35f, 0.13f, silver, metallic = 0.72f, roughness = 0.22f)
-        m.addBeveledBox(0f, 1.16f, -0.22f, 1.56f, 0.48f, 2.25f, 0.16f, silver, metallic = 0.72f, roughness = 0.22f)
-        m.addBox(0f, 1.16f, -0.22f, 1.60f, 0.34f, 1.92f, 0xFF142A36.toInt(), metallic = 0.85f, roughness = 0.08f, detailType = 4f)
+        m.addBeveledBox(0f, 0.64f, 0f, 1.82f, 0.56f, 4.35f, 0.13f, silver, metallic = 0.86f, roughness = 0.15f)
+        m.addBeveledBox(0f, 1.16f, -0.22f, 1.56f, 0.48f, 2.25f, 0.16f, silver, metallic = 0.86f, roughness = 0.15f)
+        m.addBox(0f, 1.16f, -0.22f, 1.60f, 0.34f, 1.92f, 0xFF142A36.toInt(), metallic = 0.90f, roughness = 0.07f, detailType = 4f)
         m.addBox(0f, 0.66f, 2.19f, 0.78f, 0.18f, 0.06f, 0xFF1D1F26.toInt())
         addCarWheelsAndLights(m, 0.86f, 1.32f, 2.18f)
         return m.uploadToGpu()
@@ -806,12 +895,12 @@ object WorldBuilder {
         val white = 0xFFF8FAFC.toInt()
         val policeGreen = 0xFF117A53.toInt()
         val policeBlue = 0xFF16529A.toInt()
-        m.addBeveledBox(ox, oy + 0.64f, oz, 1.82f, 0.56f, 4.30f, 0.12f, white, metallic = 0.55f, roughness = 0.24f)
+        m.addBeveledBox(ox, oy + 0.64f, oz, 1.82f, 0.56f, 4.30f, 0.12f, white, metallic = 0.74f, roughness = 0.18f)
         // Iconic Iranian Police green + blue side & hood stripes
-        m.addBox(ox, oy + 0.68f, oz, 1.85f, 0.18f, 3.1f, policeGreen, roughness = 0.3f)
-        m.addBox(ox, oy + 0.56f, oz + 1.55f, 1.45f, 0.16f, 0.9f, policeBlue, roughness = 0.3f)
-        m.addBeveledBox(ox, oy + 1.16f, oz - 0.18f, 1.56f, 0.48f, 2.15f, 0.14f, white, metallic = 0.55f, roughness = 0.24f)
-        m.addBox(ox, oy + 1.16f, oz - 0.18f, 1.60f, 0.34f, 1.82f, 0xFF142A36.toInt(), metallic = 0.85f, roughness = 0.08f, detailType = 4f)
+        m.addBox(ox, oy + 0.68f, oz, 1.85f, 0.18f, 3.1f, policeGreen, metallic = 0.55f, roughness = 0.24f)
+        m.addBox(ox, oy + 0.56f, oz + 1.55f, 1.45f, 0.16f, 0.9f, policeBlue, metallic = 0.55f, roughness = 0.24f)
+        m.addBeveledBox(ox, oy + 1.16f, oz - 0.18f, 1.56f, 0.48f, 2.15f, 0.14f, white, metallic = 0.74f, roughness = 0.18f)
+        m.addBox(ox, oy + 1.16f, oz - 0.18f, 1.60f, 0.34f, 1.82f, 0xFF142A36.toInt(), metallic = 0.90f, roughness = 0.07f, detailType = 4f)
         // Roof flashing lightbar (red + white + blue)
         m.addBox(ox - 0.38f, oy + 1.48f, oz - 0.18f, 0.42f, 0.16f, 0.28f, 0xFFFF2424.toInt(), emissive = 1.6f, detailType = 3f)
         m.addBox(ox, oy + 1.48f, oz - 0.18f, 0.34f, 0.14f, 0.28f, white, emissive = 0.8f, detailType = 3f)
@@ -823,8 +912,8 @@ object WorldBuilder {
         }
         m.addBox(ox - 0.62f, oy + 0.72f, oz - 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFF3030.toInt(), emissive = 1.2f, detailType = 3f)
         m.addBox(ox + 0.62f, oy + 0.72f, oz - 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFF3030.toInt(), emissive = 1.2f, detailType = 3f)
-        m.addBox(ox - 0.62f, oy + 0.68f, oz + 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
-        m.addBox(ox + 0.62f, oy + 0.68f, oz + 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
+        m.addBox(ox - 0.62f, oy + 0.68f, oz + 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
+        m.addBox(ox + 0.62f, oy + 0.68f, oz + 2.16f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
     }
 
     private fun addCarWheelsAndLights(m: MeshBuilder, wxOff: Float, wzOff: Float, lightZ: Float) {
@@ -836,8 +925,8 @@ object WorldBuilder {
         }
         m.addBox(-0.62f, 0.72f, -lightZ, 0.34f, 0.14f, 0.06f, 0xFFFF3030.toInt(), emissive = 1.2f, detailType = 3f)
         m.addBox(0.62f, 0.72f, -lightZ, 0.34f, 0.14f, 0.06f, 0xFFFF3030.toInt(), emissive = 1.2f, detailType = 3f)
-        m.addBox(-0.62f, 0.68f, lightZ, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
-        m.addBox(0.62f, 0.68f, lightZ, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
+        m.addBox(-0.62f, 0.68f, lightZ, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
+        m.addBox(0.62f, 0.68f, lightZ, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
     }
 
     private fun buildNpcLightTruck(): GpuMesh {
@@ -847,8 +936,8 @@ object WorldBuilder {
         m.addBox(0f, 1.12f, 1.98f, 1.6f, 0.48f, 0.08f, 0xFF1A3A4A.toInt(), detailType = 4f)
         m.addBeveledBox(0f, 0.82f, -0.95f, 1.88f, 0.82f, 2.5f, 0.06f, 0xFF164A88.toInt(), metallic = 0.5f, roughness = 0.4f)
         m.addBox(0f, 1.28f, -0.95f, 1.72f, 0.38f, 2.25f, 0xFF22A85B.toInt(), roughness = 0.85f)
-        m.addBox(-0.62f, 0.68f, 2.0f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
-        m.addBox(0.62f, 0.68f, 2.0f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.2f, detailType = 3f)
+        m.addBox(-0.62f, 0.68f, 2.0f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
+        m.addBox(0.62f, 0.68f, 2.0f, 0.34f, 0.14f, 0.06f, 0xFFFFF4CC.toInt(), emissive = 1.4f, detailType = 11f)
         for (wx in listOf(-0.88f, 0.88f)) {
             for (wz in listOf(-1.3f, 1.2f)) {
                 m.addCylinder(wx, 0.38f, wz, 0.38f, 0.38f, 0.24f, 10, 0xFF1E1F26.toInt(), 'X', roughness = 0.88f)
@@ -913,8 +1002,8 @@ object WorldBuilder {
 
     private fun buildGarageTurntable(): GpuMesh {
         val m = MeshBuilder()
-        m.addCylinder(0f, -0.34f, -2.2f, 44f, 44f, 0.24f, 40, 0xFF1D1829.toInt(), 'Y', metallic = 0.22f, roughness = 0.55f)
-        m.addCylinder(0f, -0.18f, -2.2f, 10.5f, 10.5f, 0.36f, 36, 0xFF2B263B.toInt(), 'Y', metallic = 0.55f, roughness = 0.26f)
+        m.addCylinder(0f, -0.34f, -2.2f, 44f, 44f, 0.24f, 40, 0xFF1D1829.toInt(), 'Y', metallic = 0.55f, roughness = 0.26f, detailType = 8f)
+        m.addCylinder(0f, -0.18f, -2.2f, 10.5f, 10.5f, 0.36f, 36, 0xFF2B263B.toInt(), 'Y', metallic = 0.78f, roughness = 0.14f, detailType = 8f)
         m.addCylinder(0f, -0.02f, -2.2f, 10.65f, 10.65f, 0.08f, 36, 0xFFFFB830.toInt(), 'Y', emissive = 1.15f, detailType = 3f)
         m.addCylinder(0f, -0.04f, -2.2f, 8.2f, 8.2f, 0.06f, 32, 0xFF14B8A6.toInt(), 'Y', emissive = 0.55f, detailType = 3f)
         for (angDeg in listOf(35f, 90f, 145f, 215f, 270f, 325f)) {

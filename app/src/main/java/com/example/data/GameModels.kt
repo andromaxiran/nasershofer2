@@ -160,7 +160,10 @@ data class TruckLivery(
     val nameFa: String,
     val primaryColorHex: Int,
     val stripeColorHex: Int,
-    val priceTomans: Int
+    val priceTomans: Int,
+    val metallic: Float = 0.85f,
+    val roughness: Float = 0.16f,
+    val flakeIntensity: Float = 0.80f
 )
 
 enum class UpgradeType(val titleFa: String, val descFa: String, val baseCost: Int) {

@@ -48,9 +48,10 @@ class TruckPhysicsEngine {
     @Volatile var brakePressed = false
     @Volatile var steerInput = 0f // -1 (right) .. +1 (left) in right-handed +Z forward view
     @Volatile var gearMode = GearMode.DRIVE
-    @Volatile var headlightsOn = true
+    @Volatile var headlightsOn = false
     @Volatile var cameraMode = CameraMode.CHASE
     @Volatile var isPaused = false
+    private var manualHeadlightOverride = false
 
     // Truck transform & dynamics
     var truckX = 0f
@@ -67,6 +68,17 @@ class TruckPhysicsEngine {
     var bodyRollDeg = 0f
     var suspBounceY = 0f
     var simTime = 0f
+    // Continuous day-night cycle phase (0.0=dawn, 0.25=noon, 0.50=golden sunset, 0.75=midnight)
+    var dayNightPhase = 0.40f
+    private var prevIsNight = false
+    val nightFactor: Float
+        get() {
+            val sunElev = sin(dayNightPhase * (2f * Math.PI.toFloat()))
+            // 0.0 when sunElev >= 0.14 (daylight), 1.0 when sunElev <= -0.22 (deep night)
+            val raw = ((0.14f - sunElev) / 0.36f).coerceIn(0f, 1f)
+            return raw * raw * (3f - 2f * raw)
+        }
+    val isNight: Boolean get() = nightFactor > 0.48f
 
     // Gameplay metrics
     var fuelPct = 1f
@@ -112,9 +124,10 @@ class TruckPhysicsEngine {
     var potholes = emptyList<RoadPothole>()
     var fuelStations = emptyList<Float>()
     var policeCheckpoints = emptyList<PoliceCheckpoint>()
-    val particles = Array(64) { Particle() }
+    val particles = Array(128) { Particle() }
     private var particleCursor = 0
     private var exhaustAccum = 0f
+    private var dustMoteAccum = 0f
 
     val biomeSeed: Float get() = activeBiome.ordinal.toFloat() + 1.3f
 
@@ -131,6 +144,10 @@ class TruckPhysicsEngine {
         hasCargo = true
         naserOutOfCab = true
         naserWaving = true
+        dayNightPhase = 0.42f // golden late afternoon showcase for God Rays & mountains
+        headlightsOn = false
+        manualHeadlightOverride = false
+        prevIsNight = false
         populateNpcTraffic(1450f)
     }
 
@@ -169,6 +186,17 @@ class TruckPhysicsEngine {
         crashFxTimer = 0f
         potholeCooldown = 0f
         potholeJoltTimer = 0f
+        // Start each biome at a fitting sunlit/golden-hour phase so headlights stay OFF in day and turn ON at dusk/night
+        dayNightPhase = when (contract.biome) {
+            RouteBiome.ZAGROS_PASS -> 0.44f
+            RouteBiome.ISFAHAN_TERMINAL -> 0.40f
+            RouteBiome.KAVIR_DESERT -> 0.28f
+            RouteBiome.SHIRAZ_VILLAGE -> 0.25f
+            RouteBiome.CASPIAN_FOREST -> 0.34f
+        }
+        headlightsOn = false
+        manualHeadlightOverride = false
+        prevIsNight = false
         potholes = RoadSpline.potholesForRoute(contract.routeLengthMeters, biomeSeed)
         fuelStations = RoadSpline.fuelStationsForRoute(contract.routeLengthMeters)
         policeCheckpoints = RoadSpline.policeCheckpointsForRoute(contract.routeLengthMeters)
@@ -219,6 +247,11 @@ class TruckPhysicsEngine {
         }
     }
 
+    fun setManualHeadlights(on: Boolean) {
+        headlightsOn = on
+        manualHeadlightOverride = true
+    }
+
     fun triggerStartUnloading() {
         if (phase == DrivePhase.HAULING) {
             phase = DrivePhase.UNLOADING
@@ -259,13 +292,20 @@ class TruckPhysicsEngine {
                 p.x += p.vx * dt
                 p.y += p.vy * dt
                 p.z += p.vz * dt
-                p.vy += 0.45f * dt
+                // Keep small dust motes floating lightly while sparks/exhaust rise
+                if (p.size > 10f) p.vy += 0.45f * dt
                 p.life -= dt
             }
         }
 
         if (!isGameplayActive) {
             suspBounceY = sin(simTime * 5.2f) * 0.014f
+            // Spawn gentle sunlit drifting dust motes in the showcase vista
+            dustMoteAccum += dt * 10f
+            while (dustMoteAccum >= 1f) {
+                dustMoteAccum -= 1f
+                emitAmbientDustMote(yawRad = Math.toRadians(truckYawDeg.toDouble()).toFloat())
+            }
             return
         }
 
@@ -295,6 +335,8 @@ class TruckPhysicsEngine {
         }
 
         elapsedSec += dt
+        // Gentle full day-night cycle (~180 seconds per full 24h cycle)
+        dayNightPhase = (dayNightPhase + dt / 180f) % 1f
         if (abs(speedMps) > 0.35f) {
             naserOutOfCab = false
         }
@@ -521,7 +563,17 @@ class TruckPhysicsEngine {
         } else if (fuelPct > 0.42f) {
             lowFuelNotified = false
         }
-        if (RoadSpline.isInTunnel(truckZ)) {
+        val currentlyNight = isNight
+        val inTunnel = RoadSpline.isInTunnel(truckZ)
+        if (currentlyNight != prevIsNight) {
+            prevIsNight = currentlyNight
+            manualHeadlightOverride = false
+            if (currentlyNight && !tunnelNightNotified) {
+                tunnelNightNotified = true
+                lastTunnelNightEvent = true
+            }
+        }
+        if (inTunnel) {
             if (progress.autoHeadlights && !headlightsOn) {
                 headlightsOn = true
             }
@@ -529,6 +581,9 @@ class TruckPhysicsEngine {
                 tunnelNightNotified = true
                 lastTunnelNightEvent = true
             }
+        } else if (progress.autoHeadlights && !manualHeadlightOverride) {
+            // Headlights ON strictly at night, OFF in broad daylight
+            headlightsOn = currentlyNight
         }
 
         // Roadside fuel stations auto-refuel zone
@@ -561,9 +616,15 @@ class TruckPhysicsEngine {
             if (truckHealthPct < 0.70f) {
                 emitEngineDamageSmoke(yawRad)
             }
-            if (abs(speedMps) > 5f) {
+            if (abs(speedMps) > 3.5f) {
                 emitTireDust(yawRad)
             }
+        }
+        // Ambient drifting sunlit desert/valley dust motes
+        dustMoteAccum += dt * (if (activeBiome == RouteBiome.KAVIR_DESERT) 18f else 11f)
+        while (dustMoteAccum >= 1f) {
+            dustMoteAccum -= 1f
+            emitAmbientDustMote(yawRad)
         }
     }
 
@@ -696,10 +757,32 @@ class TruckPhysicsEngine {
         p.vx = (Math.random().toFloat() - 0.5f) * 0.8f
         p.vy = 0.5f + Math.random().toFloat() * 0.5f
         p.vz = -speedMps * 0.1f
-        p.maxLife = 0.85f
+        p.maxLife = 1.05f
         p.life = p.maxLife
-        p.size = 28f
-        p.r = 0.86f; p.g = 0.68f; p.b = 0.46f
+        p.size = 26f + (abs(speedMps) / 22f).coerceIn(0f, 1f) * 26f
+        p.r = 0.86f; p.g = 0.69f; p.b = 0.48f
+    }
+
+    private fun emitAmbientDustMote(yawRad: Float) {
+        val p = particles[particleCursor]
+        particleCursor = (particleCursor + 1) % particles.size
+        val fwd = 4f + Math.random().toFloat() * 36f
+        val lat = (Math.random().toFloat() - 0.5f) * 34f
+        val h = 0.35f + Math.random().toFloat() * 4.8f
+        p.x = truckX + sin(yawRad) * fwd + cos(yawRad) * lat
+        p.y = truckY + h
+        p.z = truckZ + cos(yawRad) * fwd - sin(yawRad) * lat
+        p.vx = 0.9f + (Math.random().toFloat() - 0.3f) * 1.4f
+        p.vy = (Math.random().toFloat() - 0.45f) * 0.35f
+        p.vz = -0.5f + (Math.random().toFloat() - 0.5f) * 0.9f
+        p.maxLife = 2.4f + Math.random().toFloat() * 1.8f
+        p.life = p.maxLife
+        p.size = 5.5f + Math.random().toFloat() * 4.0f
+        when (activeBiome) {
+            RouteBiome.CASPIAN_FOREST -> { p.r = 0.82f; p.g = 0.90f; p.b = 0.84f }
+            RouteBiome.KAVIR_DESERT -> { p.r = 0.95f; p.g = 0.80f; p.b = 0.56f }
+            else -> { p.r = 0.92f; p.g = 0.78f; p.b = 0.58f }
+        }
     }
 
     fun isInPickupZone(): Boolean =

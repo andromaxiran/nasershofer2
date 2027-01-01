@@ -489,7 +489,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleHeadlights() {
         soundEngine.playUiClick()
-        physics.headlightsOn = !physics.headlightsOn
+        physics.setManualHeadlights(!physics.headlightsOn)
         if (physics.headlightsOn && !soundEngine.isVoicePlaying) {
             soundEngine.playNaserNight()
             showDialogue(GameCatalog.nightLines.random(), NaserMood.HAPPY)

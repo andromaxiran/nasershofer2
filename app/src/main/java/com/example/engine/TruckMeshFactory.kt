@@ -95,8 +95,8 @@ object TruckMeshFactory {
         m.addBox(0f, 0.96f, -1.65f, 0.95f, 0.10f, 0.90f, CHASSIS_DARK, metallic = 0.5f, roughness = 0.55f)
 
         // Metallic cylindrical side fuel tanks (classic Iranian chrome look!)
-        m.addCylinder(-1.05f, 0.78f, 0.18f, 0.31f, 0.31f, 1.48f, 14, CHROME, 'Z', metallic = 0.92f, roughness = 0.18f)
-        m.addCylinder(1.05f, 0.78f, 0.18f, 0.31f, 0.31f, 1.48f, 14, CHROME, 'Z', metallic = 0.92f, roughness = 0.18f)
+        m.addCylinder(-1.05f, 0.78f, 0.18f, 0.31f, 0.31f, 1.48f, 14, CHROME, 'Z', metallic = 0.96f, roughness = 0.12f)
+        m.addCylinder(1.05f, 0.78f, 0.18f, 0.31f, 0.31f, 1.48f, 14, CHROME, 'Z', metallic = 0.96f, roughness = 0.12f)
         // Fuel tank straps
         for (sx in listOf(-1.05f, 1.05f)) {
             m.addCylinder(sx, 0.78f, -0.22f, 0.325f, 0.325f, 0.08f, 14, CHASSIS_DARK, 'Z', metallic = 0.4f, roughness = 0.6f)
@@ -105,7 +105,7 @@ object TruckMeshFactory {
 
         // Rear fenders over dual axles
         for (side in listOf(-1f, 1f)) {
-            m.addBeveledBox(side * 1.12f, 1.18f, -1.78f, 0.62f, 0.12f, 2.75f, 0.05f, 0xFF282A35.toInt(), metallic = 0.35f, roughness = 0.55f)
+            m.addBeveledBox(side * 1.12f, 1.18f, -1.78f, 0.62f, 0.12f, 2.75f, 0.05f, 0xFF282A35.toInt(), metallic = 0.55f, roughness = 0.35f)
             m.addBox(side * 1.12f, 0.62f, -3.12f, 0.58f, 0.62f, 0.06f, 0xFF191B22.toInt(), metallic = 0.05f, roughness = 0.9f)
             // Rear LED taillight bars
             m.addBox(side * 0.78f, 0.78f, -3.02f, 0.52f, 0.16f, 0.08f, TAILLIGHT_RED, emissive = 1.0f, detailType = 3f)
@@ -114,25 +114,25 @@ object TruckMeshFactory {
 
         // === SCULPTED HOLLOW METALLIC CAB (detailType = 5 responds to player's paint livery!) ===
         // Lower cab skirt & wheel arch housing (below driver eye level)
-        m.addBeveledBox(0f, 1.48f, 2.02f, 2.48f, 1.18f, 2.24f, 0.14f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        m.addBeveledBox(0f, 1.48f, 2.02f, 2.48f, 1.18f, 2.24f, 0.14f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
         // Hollow upper cab greenhouse so CameraMode.CABIN looks straight out the windshield!
         // Roof shell
-        m.addBeveledBox(0f, 3.04f, 1.92f, 2.38f, 0.14f, 2.02f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        m.addBeveledBox(0f, 3.04f, 1.92f, 2.38f, 0.14f, 2.02f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
         // Rear sleeper wall
-        m.addBeveledBox(0f, 2.52f, 1.00f, 2.38f, 1.14f, 0.18f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        m.addBeveledBox(0f, 2.52f, 1.00f, 2.38f, 1.14f, 0.18f, 0.06f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
         // Left & right rear cab pillars + A-pillars + lower door window sills
         for (side in listOf(-1f, 1f)) {
-            m.addBeveledBox(side * 1.12f, 2.52f, 1.34f, 0.14f, 1.12f, 0.56f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
-            m.addBeveledBox(side * 1.13f, 2.54f, 2.86f, 0.13f, 1.08f, 0.16f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
-            m.addBox(side * 1.14f, 2.06f, 2.18f, 0.10f, 0.24f, 1.30f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+            m.addBeveledBox(side * 1.12f, 2.52f, 1.34f, 0.14f, 1.12f, 0.56f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
+            m.addBeveledBox(side * 1.13f, 2.54f, 2.86f, 0.13f, 1.08f, 0.16f, 0.04f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
+            m.addBox(side * 1.14f, 2.06f, 2.18f, 0.10f, 0.24f, 1.30f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
         }
         // Front cowl under windshield
-        m.addBox(0f, 2.06f, 2.94f, 2.36f, 0.24f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.72f, roughness = 0.24f, detailType = 5f)
+        m.addBox(0f, 2.06f, 2.94f, 2.36f, 0.24f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.85f, roughness = 0.16f, detailType = 5f)
         // Classic cream two-tone accent side panel stripes
-        m.addBox(-1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
-        m.addBox(1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.45f, roughness = 0.35f)
+        m.addBox(-1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.72f, roughness = 0.18f)
+        m.addBox(1.25f, 1.88f, 1.96f, 0.04f, 0.22f, 1.96f, CREAM, metallic = 0.72f, roughness = 0.18f)
         // Aerodynamic sleeper roof fairing / spoiler
-        m.addBeveledBox(0f, 3.36f, 1.66f, 2.18f, 0.58f, 1.48f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.74f, roughness = 0.22f, detailType = 5f)
+        m.addBeveledBox(0f, 3.36f, 1.66f, 2.18f, 0.58f, 1.48f, 0.18f, PAINT_PLACEHOLDER, metallic = 0.88f, roughness = 0.14f, detailType = 5f)
 
         // Wrap-around sun visor above windshield
         m.addBeveledBox(0f, 3.04f, 2.98f, 2.36f, 0.16f, 0.42f, 0.05f, 0xFF2B2430.toInt(), metallic = 0.55f, roughness = 0.3f)
@@ -185,10 +185,10 @@ object TruckMeshFactory {
         // Twin glowing headlights + warm amber corner signals
         for (side in listOf(-1f, 1f)) {
             m.addBox(side * 0.92f, 1.24f, 3.17f, 0.46f, 0.24f, 0.10f, 0xFF1F222A.toInt(), metallic = 0.8f, roughness = 0.25f)
-            m.addSphere(side * 0.84f, 1.24f, 3.22f, 0.12f, 0.10f, 0.06f, 8, 10, HEADLIGHT_GLOW, emissive = 1.4f, detailType = 3f)
+            m.addSphere(side * 0.84f, 1.24f, 3.22f, 0.12f, 0.10f, 0.06f, 8, 10, HEADLIGHT_GLOW, emissive = 1.45f, detailType = 11f)
             m.addSphere(side * 1.04f, 1.24f, 3.21f, 0.08f, 0.08f, 0.05f, 6, 8, AMBER_GLOW, emissive = 1.2f, detailType = 3f)
             // Fog lights in bumper
-            m.addSphere(side * 0.94f, 0.78f, 3.33f, 0.09f, 0.07f, 0.05f, 6, 8, HEADLIGHT_GLOW, emissive = 1.15f, detailType = 3f)
+            m.addSphere(side * 0.94f, 0.78f, 3.33f, 0.09f, 0.07f, 0.05f, 6, 8, HEADLIGHT_GLOW, emissive = 1.2f, detailType = 11f)
             // Chrome boarding steps & wheel arch flares
             m.addBox(side * 1.24f, 0.96f, 2.28f, 0.18f, 0.06f, 0.62f, CHROME, metallic = 0.9f, roughness = 0.2f)
             m.addBox(side * 1.24f, 1.22f, 2.28f, 0.18f, 0.06f, 0.62f, CHROME, metallic = 0.9f, roughness = 0.2f)

@@ -40,8 +40,17 @@ class NaserGLRenderer(
 
     private var worldProgram = 0
     private var skyProgram = 0
+    private var godRayProgram = 0
     private var particleProgram = 0
     private var texturedProgram = 0
+
+    // Offscreen planar reflection FBO (mirrored across garage turntable / road plane)
+    private var reflFboId = 0
+    private var reflTexId = 0
+    private var reflDepthRb = 0
+    private var reflWidth = 0
+    private var reflHeight = 0
+    private var reflFboReady = false
 
     private var truckAssets: TruckAssets? = null
     private var worldAssets: WorldAssets? = null
@@ -72,12 +81,26 @@ class NaserGLRenderer(
     private var lastAppliedFov = -1f
     private var fpsAccumTime = 0f
     private var fpsFrameCount = 0
+    private var renderedFrames = 0
 
-    // Particle dynamic buffer
-    private val particleFloats = FloatArray(64 * 8) // x,y,z,size,r,g,b,a
+    // Particle dynamic buffer (ambient sunlit dust motes + exhaust + tire dust + crash sparks)
+    private val particleFloats = FloatArray(128 * 8) // x,y,z,size,r,g,b,a
     private val particleBuffer: FloatBuffer = ByteBuffer.allocateDirect(particleFloats.size * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
+
+    // Fullscreen quad for additive volumetric God Rays overlay
+    private val godRayQuadFloats = floatArrayOf(
+        -1f, -1f, 1f, -1f, 1f, 1f,
+        -1f, -1f, 1f, 1f, -1f, 1f
+    )
+    private val godRayQuadBuffer: FloatBuffer = ByteBuffer.allocateDirect(godRayQuadFloats.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(godRayQuadFloats)
+            position(0)
+        }
 
     // Unit quad facing -Z (toward approaching player) with unmirrored RTL UVs (+X is left on screen)
     private val signQuadFloats = floatArrayOf(
@@ -100,19 +123,28 @@ class NaserGLRenderer(
     private var uMVP = 0; private var uModel = 0; private var uNormalMat = 0
     private var uCamPos = 0; private var uSunDir = 0; private var uSunColor = 0
     private var uSkyColor = 0; private var uAmbientColor = 0; private var uFogColor = 0
-    private var uFogDensity = 0; private var uTime = 0
+    private var uFogDensity = 0; private var uFogBaseY = 0; private var uHeightFogDensity = 0
+    private var uDustAmount = 0; private var uTime = 0
+    private var uNightFactor = 0; private var uLightsActive = 0
     private var uHeadlightPos = 0; private var uHeadlightDir = 0; private var uHeadlightOn = 0
     private var uOncomingLightPos = 0; private var uOncomingLightDir = 0; private var uOncomingFlash = 0
-    private var uTintColor = 0; private var uTintMix = 0
+    private var uTintColor = 0; private var uAccentColor = 0; private var uTintMix = 0
+    private var uPaintMetallic = 0; private var uPaintRoughness = 0; private var uFlakeStrength = 0
     private var uTruckShadowPos = 0; private var uTruckShadowSC = 0
     private var uTrailerShadowPos = 0; private var uTrailerShadowSC = 0
     private var uQualityLevel = 0; private var uReflectionsOn = 0
+    private var uReflTex = 0; private var uScreenSize = 0; private var uReflReady = 0
+    private var uClipBelowY = 0; private var uIsGarage = 0; private var uWetness = 0
+    private var uRoadBaseY = 0; private var uBiomeId = 0
     private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aMat = 0
 
     private var skyVPNoTrans = 0; private var skyTop = 0; private var skyMid = 0
     private var skyHorizon = 0; private var skySunDir = 0; private var skySunCol = 0
-    private var skyTime = 0; private var skyQualityLevel = 0
+    private var skyTime = 0; private var skyNightFactor = 0; private var skyQualityLevel = 0
     private var skyPos = 0
+
+    private var grSunScreenPos = 0; private var grSunColor = 0; private var grIntensity = 0
+    private var grTime = 0; private var grAspect = 0; private var grPos = 0
 
     private var pVP = 0; private var pPos = 0; private var pSize = 0; private var pCol = 0
 
@@ -127,8 +159,17 @@ class NaserGLRenderer(
 
         worldProgram = GameShaders.compileWorldProgram()
         skyProgram = GameShaders.compileSkyProgram()
+        godRayProgram = GameShaders.compileGodRayProgram()
         particleProgram = GameShaders.compileParticleProgram()
         texturedProgram = GameShaders.compileTexturedProgram()
+
+        reflFboId = 0
+        reflTexId = 0
+        reflDepthRb = 0
+        reflWidth = 0
+        reflHeight = 0
+        reflFboReady = false
+        renderedFrames = 0
 
         cacheLocations()
 
@@ -149,7 +190,12 @@ class NaserGLRenderer(
         uAmbientColor = GLES20.glGetUniformLocation(worldProgram, "uAmbientColor")
         uFogColor = GLES20.glGetUniformLocation(worldProgram, "uFogColor")
         uFogDensity = GLES20.glGetUniformLocation(worldProgram, "uFogDensity")
+        uFogBaseY = GLES20.glGetUniformLocation(worldProgram, "uFogBaseY")
+        uHeightFogDensity = GLES20.glGetUniformLocation(worldProgram, "uHeightFogDensity")
+        uDustAmount = GLES20.glGetUniformLocation(worldProgram, "uDustAmount")
         uTime = GLES20.glGetUniformLocation(worldProgram, "uTime")
+        uNightFactor = GLES20.glGetUniformLocation(worldProgram, "uNightFactor")
+        uLightsActive = GLES20.glGetUniformLocation(worldProgram, "uLightsActive")
         uHeadlightPos = GLES20.glGetUniformLocation(worldProgram, "uHeadlightPos")
         uHeadlightDir = GLES20.glGetUniformLocation(worldProgram, "uHeadlightDir")
         uHeadlightOn = GLES20.glGetUniformLocation(worldProgram, "uHeadlightOn")
@@ -157,13 +203,25 @@ class NaserGLRenderer(
         uOncomingLightDir = GLES20.glGetUniformLocation(worldProgram, "uOncomingLightDir")
         uOncomingFlash = GLES20.glGetUniformLocation(worldProgram, "uOncomingFlash")
         uTintColor = GLES20.glGetUniformLocation(worldProgram, "uTintColor")
+        uAccentColor = GLES20.glGetUniformLocation(worldProgram, "uAccentColor")
         uTintMix = GLES20.glGetUniformLocation(worldProgram, "uTintMix")
+        uPaintMetallic = GLES20.glGetUniformLocation(worldProgram, "uPaintMetallic")
+        uPaintRoughness = GLES20.glGetUniformLocation(worldProgram, "uPaintRoughness")
+        uFlakeStrength = GLES20.glGetUniformLocation(worldProgram, "uFlakeStrength")
         uTruckShadowPos = GLES20.glGetUniformLocation(worldProgram, "uTruckShadowPos")
         uTruckShadowSC = GLES20.glGetUniformLocation(worldProgram, "uTruckShadowSC")
         uTrailerShadowPos = GLES20.glGetUniformLocation(worldProgram, "uTrailerShadowPos")
         uTrailerShadowSC = GLES20.glGetUniformLocation(worldProgram, "uTrailerShadowSC")
         uQualityLevel = GLES20.glGetUniformLocation(worldProgram, "uQualityLevel")
         uReflectionsOn = GLES20.glGetUniformLocation(worldProgram, "uReflectionsOn")
+        uReflTex = GLES20.glGetUniformLocation(worldProgram, "uReflTex")
+        uScreenSize = GLES20.glGetUniformLocation(worldProgram, "uScreenSize")
+        uReflReady = GLES20.glGetUniformLocation(worldProgram, "uReflReady")
+        uClipBelowY = GLES20.glGetUniformLocation(worldProgram, "uClipBelowY")
+        uIsGarage = GLES20.glGetUniformLocation(worldProgram, "uIsGarage")
+        uWetness = GLES20.glGetUniformLocation(worldProgram, "uWetness")
+        uRoadBaseY = GLES20.glGetUniformLocation(worldProgram, "uRoadBaseY")
+        uBiomeId = GLES20.glGetUniformLocation(worldProgram, "uBiomeId")
         aPos = GLES20.glGetAttribLocation(worldProgram, "aPos")
         aNormal = GLES20.glGetAttribLocation(worldProgram, "aNormal")
         aColor = GLES20.glGetAttribLocation(worldProgram, "aColor")
@@ -176,8 +234,16 @@ class NaserGLRenderer(
         skySunDir = GLES20.glGetUniformLocation(skyProgram, "uSunDir")
         skySunCol = GLES20.glGetUniformLocation(skyProgram, "uSunColor")
         skyTime = GLES20.glGetUniformLocation(skyProgram, "uTime")
+        skyNightFactor = GLES20.glGetUniformLocation(skyProgram, "uNightFactor")
         skyQualityLevel = GLES20.glGetUniformLocation(skyProgram, "uQualityLevel")
         skyPos = GLES20.glGetAttribLocation(skyProgram, "aPos")
+
+        grSunScreenPos = GLES20.glGetUniformLocation(godRayProgram, "uSunScreenPos")
+        grSunColor = GLES20.glGetUniformLocation(godRayProgram, "uSunColor")
+        grIntensity = GLES20.glGetUniformLocation(godRayProgram, "uIntensity")
+        grTime = GLES20.glGetUniformLocation(godRayProgram, "uTime")
+        grAspect = GLES20.glGetUniformLocation(godRayProgram, "uAspect")
+        grPos = GLES20.glGetAttribLocation(godRayProgram, "aPos")
 
         pVP = GLES20.glGetUniformLocation(particleProgram, "uVP")
         pPos = GLES20.glGetAttribLocation(particleProgram, "aPos")
@@ -209,6 +275,86 @@ class NaserGLRenderer(
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         lastAppliedFov = -1f
         updateProjectionIfNeeded()
+        if (renderedFrames >= 1) {
+            ensureReflectionFboIfNeeded()
+        }
+    }
+
+    private fun ensureReflectionFboIfNeeded() {
+        val wantPlanar = playerProgress.reflectionsEnabled && playerProgress.graphicsQuality.tier >= 1
+        if (!wantPlanar) {
+            if (reflFboId != 0) releaseReflectionFbo()
+            return
+        }
+        val maxDim = if (playerProgress.graphicsQuality.tier >= 2) 480 else 288
+        val scale = if (playerProgress.graphicsQuality.tier >= 2) 0.42f else 0.28f
+        val aspect = surfaceWidth.toFloat() / surfaceHeight.toFloat()
+        var targetW = (surfaceWidth * scale).toInt().coerceIn(128, maxDim)
+        var targetH = (targetW / aspect).toInt().coerceIn(96, maxDim)
+        if (targetH > maxDim) {
+            targetH = maxDim
+            targetW = (targetH * aspect).toInt().coerceIn(128, maxDim)
+        }
+        if (reflFboReady && targetW == reflWidth && targetH == reflHeight) return
+
+        releaseReflectionFbo()
+
+        val texIds = IntArray(1)
+        GLES20.glGenTextures(1, texIds, 0)
+        reflTexId = texIds[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, reflTexId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
+            targetW, targetH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null
+        )
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+
+        val rbIds = IntArray(1)
+        GLES20.glGenRenderbuffers(1, rbIds, 0)
+        reflDepthRb = rbIds[0]
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, reflDepthRb)
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, targetW, targetH)
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+
+        val fboIds = IntArray(1)
+        GLES20.glGenFramebuffers(1, fboIds, 0)
+        reflFboId = fboIds[0]
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflFboId)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, reflTexId, 0)
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, reflDepthRb)
+
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+
+        if (status == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            reflWidth = targetW
+            reflHeight = targetH
+            reflFboReady = true
+        } else {
+            releaseReflectionFbo()
+        }
+    }
+
+    private fun releaseReflectionFbo() {
+        if (reflFboId != 0) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(reflFboId), 0)
+            reflFboId = 0
+        }
+        if (reflTexId != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(reflTexId), 0)
+            reflTexId = 0
+        }
+        if (reflDepthRb != 0) {
+            GLES20.glDeleteRenderbuffers(1, intArrayOf(reflDepthRb), 0)
+            reflDepthRb = 0
+        }
+        reflWidth = 0
+        reflHeight = 0
+        reflFboReady = false
     }
 
     private fun updateProjectionIfNeeded() {
@@ -247,41 +393,191 @@ class NaserGLRenderer(
             onTick()
         }
 
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-
         val truck = truckAssets ?: return
         val world = worldAssets ?: return
         val biome = currentBiome
 
         updateCamera(dt)
+        if (renderedFrames >= 1) {
+            ensureReflectionFboIfNeeded()
+        }
+        if (renderedFrames < 1000) renderedFrames++
 
+        val isGarage = currentScreen == GameScreen.GARAGE
+        val nightFactor = if (isGarage) 0f else physics.nightFactor
+
+        val baseSkyTop = Math3D.colorToRgb(biome.skyTop)
+        val baseSun = Math3D.colorToRgb(biome.sunColor)
+        val baseAmb = Math3D.colorToRgb(biome.ambientColor)
+        val baseFog = Math3D.colorToRgb(biome.fogColor)
+
+        // Blend gracefully into cool moonlit Iranian night sky & ambient as nightFactor approaches 1
+        val skyTopRgb = lerpRgb(baseSkyTop, Triple(0.03f, 0.05f, 0.13f), nightFactor)
+        val sunRgb = lerpRgb(baseSun, Triple(0.32f, 0.42f, 0.65f), nightFactor)
+        val ambRgb = lerpRgb(baseAmb, Triple(0.11f, 0.14f, 0.24f), nightFactor)
+        val fogRgb = lerpRgb(baseFog, Triple(0.06f, 0.08f, 0.16f), nightFactor)
+
+        val fogDensity = if (isGarage) 0.0028f else 0.0036f
+        val heightFogDensity = if (isGarage) 0.0008f else when (biome) {
+            RouteBiome.CASPIAN_FOREST -> 0.0115f
+            RouteBiome.ZAGROS_PASS -> 0.0092f
+            RouteBiome.SHIRAZ_VILLAGE -> 0.0080f
+            RouteBiome.ISFAHAN_TERMINAL -> 0.0072f
+            RouteBiome.KAVIR_DESERT -> 0.0068f
+        }
+        val dustAmount = if (isGarage) 0f else when (biome) {
+            RouteBiome.KAVIR_DESERT -> 0.88f
+            RouteBiome.ZAGROS_PASS -> 0.56f
+            RouteBiome.ISFAHAN_TERMINAL -> 0.50f
+            RouteBiome.SHIRAZ_VILLAGE -> 0.28f
+            RouteBiome.CASPIAN_FOREST -> 0.14f
+        }
+        val wetness = when (biome) {
+            RouteBiome.CASPIAN_FOREST -> 0.58f
+            RouteBiome.SHIRAZ_VILLAGE -> 0.24f
+            RouteBiome.ISFAHAN_TERMINAL -> 0.22f
+            RouteBiome.ZAGROS_PASS -> 0.20f
+            RouteBiome.KAVIR_DESERT -> 0.14f
+        }
+
+        val usePlanarRefl = playerProgress.reflectionsEnabled &&
+            playerProgress.graphicsQuality.tier >= 1 &&
+            reflFboReady && reflFboId != 0
+
+        // 0. Real-time planar reflection pass (renders mirrored world into offscreen FBO)
+        if (usePlanarRefl) {
+            val mirrorY = if (isGarage) 0f else physics.truckY
+            val reflCamY = 2f * mirrorY - camY
+            val reflLookY = 2f * mirrorY - lookY
+
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflFboId)
+            GLES20.glViewport(0, 0, reflWidth, reflHeight)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+
+            Matrix.setLookAtM(viewMatrix, 0, camX, reflCamY, camZ, lookX, reflLookY, lookZ, 0f, 1f, 0f)
+            Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+            drawSkyDome(world.skyDomeMesh, biome, nightFactor)
+            drawWorldPass(
+                truck = truck,
+                world = world,
+                biome = biome,
+                inGameplay = inGameplay,
+                skyTopRgb = skyTopRgb,
+                sunRgb = sunRgb,
+                ambRgb = ambRgb,
+                fogRgb = fogRgb,
+                fogDensity = fogDensity,
+                heightFogDensity = heightFogDensity,
+                dustAmount = dustAmount,
+                nightFactor = nightFactor,
+                isGarage = isGarage,
+                wetness = wetness,
+                renderCamY = reflCamY,
+                clipBelowY = mirrorY - 0.12f,
+                planarReady = false
+            )
+
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        }
+
+        // Main render pass
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        // 1. Draw atmospheric sky dome
-        drawSkyDome(world.skyDomeMesh, biome)
+        // 1. Draw atmospheric sky dome (with clouds, sun shafts, twinkling night stars & moon)
+        drawSkyDome(world.skyDomeMesh, biome, nightFactor)
 
-        // 2. Bind PBR-inspired world/truck shader
+        // 2. Bind planar reflection texture to texture unit 1 & draw PBR metallic world + truck
+        if (usePlanarRefl) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, reflTexId)
+        }
+        drawWorldPass(
+            truck = truck,
+            world = world,
+            biome = biome,
+            inGameplay = inGameplay,
+            skyTopRgb = skyTopRgb,
+            sunRgb = sunRgb,
+            ambRgb = ambRgb,
+            fogRgb = fogRgb,
+            fogDensity = fogDensity,
+            heightFogDensity = heightFogDensity,
+            dustAmount = dustAmount,
+            nightFactor = nightFactor,
+            isGarage = isGarage,
+            wetness = wetness,
+            renderCamY = camY,
+            clipBelowY = -9999f,
+            planarReady = usePlanarRefl
+        )
+        if (usePlanarRefl) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
+
+        // 3. Draw crisp Persian RTL textured highway signs, dust/exhaust particles & volumetric God Rays
+        if (!isGarage) {
+            drawTexturedSigns(world, fogRgb, fogDensity)
+            drawParticles()
+            drawGodRays(biome, sunRgb, nightFactor)
+        }
+
+        if (playerProgress.targetFps == 30) {
+            val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
+            val sleepMs = 33L - elapsedMs
+            if (sleepMs > 1L) {
+                try {
+                    Thread.sleep(sleepMs)
+                } catch (_: InterruptedException) {
+                }
+            }
+        }
+    }
+
+    private fun drawWorldPass(
+        truck: TruckAssets,
+        world: WorldAssets,
+        biome: RouteBiome,
+        inGameplay: Boolean,
+        skyTopRgb: Triple<Float, Float, Float>,
+        sunRgb: Triple<Float, Float, Float>,
+        ambRgb: Triple<Float, Float, Float>,
+        fogRgb: Triple<Float, Float, Float>,
+        fogDensity: Float,
+        heightFogDensity: Float,
+        dustAmount: Float,
+        nightFactor: Float,
+        isGarage: Boolean,
+        wetness: Float,
+        renderCamY: Float,
+        clipBelowY: Float,
+        planarReady: Boolean
+    ) {
         GLES20.glUseProgram(worldProgram)
         GLES20.glEnableVertexAttribArray(aPos)
         GLES20.glEnableVertexAttribArray(aNormal)
         GLES20.glEnableVertexAttribArray(aColor)
         GLES20.glEnableVertexAttribArray(aMat)
 
-        val skyTopRgb = Math3D.colorToRgb(biome.skyTop)
-        val sunRgb = Math3D.colorToRgb(biome.sunColor)
-        val ambRgb = Math3D.colorToRgb(biome.ambientColor)
-        val fogRgb = Math3D.colorToRgb(biome.fogColor)
-        val fogDensity = if (currentScreen == GameScreen.GARAGE) 0.0028f else 0.0042f
-
-        GLES20.glUniform3f(uCamPos, camX, camY, camZ)
+        GLES20.glUniform3f(uCamPos, camX, renderCamY, camZ)
         GLES20.glUniform3f(uSunDir, biome.sunDirX, biome.sunDirY, biome.sunDirZ)
         GLES20.glUniform3f(uSunColor, sunRgb.first, sunRgb.second, sunRgb.third)
         GLES20.glUniform3f(uSkyColor, skyTopRgb.first, skyTopRgb.second, skyTopRgb.third)
         GLES20.glUniform3f(uAmbientColor, ambRgb.first, ambRgb.second, ambRgb.third)
         GLES20.glUniform3f(uFogColor, fogRgb.first, fogRgb.second, fogRgb.third)
         GLES20.glUniform1f(uFogDensity, fogDensity)
+        GLES20.glUniform1f(uFogBaseY, if (isGarage) -50f else physics.truckY - 5.5f)
+        GLES20.glUniform1f(uHeightFogDensity, heightFogDensity)
+        GLES20.glUniform1f(uDustAmount, dustAmount)
         GLES20.glUniform1f(uTime, physics.simTime)
+        GLES20.glUniform1f(uNightFactor, nightFactor)
+        val worldLightsOn = if (!isGarage && nightFactor > 0.48f) 1f else 0f
+        GLES20.glUniform1f(uLightsActive, worldLightsOn)
 
         val tYawRad = Math.toRadians(physics.truckYawDeg.toDouble()).toFloat()
         val hlX = physics.truckX + sin(tYawRad) * 3.4f
@@ -293,23 +589,39 @@ class NaserGLRenderer(
 
         val livery = GameCatalog.liveryById(currentLiveryId)
         val paintRgb = Math3D.colorToRgb(livery.primaryColorHex)
+        val accentRgb = Math3D.colorToRgb(livery.stripeColorHex)
         GLES20.glUniform3f(uTintColor, paintRgb.first, paintRgb.second, paintRgb.third)
+        GLES20.glUniform3f(uAccentColor, accentRgb.first, accentRgb.second, accentRgb.third)
         GLES20.glUniform1f(uTintMix, 1f)
+        GLES20.glUniform1f(uPaintMetallic, livery.metallic)
+        GLES20.glUniform1f(uPaintRoughness, livery.roughness)
+        GLES20.glUniform1f(uFlakeStrength, livery.flakeIntensity)
         GLES20.glUniform1f(uQualityLevel, playerProgress.graphicsQuality.tier.toFloat())
         GLES20.glUniform1f(uReflectionsOn, if (playerProgress.reflectionsEnabled) 1f else 0f)
+        GLES20.glUniform1i(uReflTex, 1)
+        GLES20.glUniform2f(uScreenSize, surfaceWidth.toFloat(), surfaceHeight.toFloat())
+        GLES20.glUniform1f(uReflReady, if (planarReady) 1f else 0f)
+        GLES20.glUniform1f(uClipBelowY, clipBelowY)
+        GLES20.glUniform1f(uIsGarage, if (isGarage) 1f else 0f)
+        GLES20.glUniform1f(uWetness, wetness)
+        GLES20.glUniform1f(uRoadBaseY, if (isGarage) 0f else physics.truckY)
+        GLES20.glUniform1f(uBiomeId, biome.ordinal.toFloat())
 
-        if (currentScreen == GameScreen.GARAGE) {
+        if (isGarage) {
             GLES20.glUniform1f(uOncomingFlash, 0f)
             GLES20.glUniform3f(uTruckShadowPos, 0f, 0f, 0f)
             GLES20.glUniform2f(uTruckShadowSC, 0f, 1f)
             GLES20.glUniform3f(uTrailerShadowPos, 0f, 0f, -6.05f)
             GLES20.glUniform2f(uTrailerShadowSC, 0f, 1f)
             drawMesh(world.garageFloorMesh) { Math3D.setIdentity(it) }
+            GLES20.glUniform1f(uLightsActive, if (physics.headlightsOn) 1f else 0f)
             drawArticulatedTruck(truck, originX = 0f, originY = 0f, originZ = 0f, yawDeg = 0f, trYawDeg = 0f, showCargo = true)
+            GLES20.glUniform1f(uLightsActive, worldLightsOn)
             drawNaser(truck, 2.55f, 0f, 1.55f, -35f, waving = true)
             drawAkbar(truck, -2.55f, 0f, 2.15f, 42f)
         } else {
-            // Find closest approaching oncoming car to cast flashing high-beam headlights onto the road
+            val isNightTime = nightFactor > 0.48f
+            // Oncoming high-beam road illumination strictly ON ONLY at night or inside the mountain tunnel!
             var bestOncomingDist = Float.MAX_VALUE
             var bestOncomingX = 0f
             var bestOncomingY = 0f
@@ -317,7 +629,8 @@ class NaserGLRenderer(
             var bestOncomingYawRad = 0f
             var bestOncomingFlash = 0f
             for ((idx, npc) in physics.npcVehicles.withIndex()) {
-                if (npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
+                val npcLightsOn = isNightTime || RoadSpline.isInTunnel(npc.z)
+                if (npcLightsOn && npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
                     val dz = npc.z - physics.truckZ
                     if (dz in 2f..120f && dz < bestOncomingDist) {
                         val flash = oncomingFlashStrength(physics.simTime, idx, dz)
@@ -351,11 +664,8 @@ class NaserGLRenderer(
             GLES20.glUniform2f(uTrailerShadowSC, sin(trYawRad), cos(trYawRad))
 
             drawMesh(world.staticWorldMesh) { Math3D.setIdentity(it) }
-
-            // Floating 3D fluffy clouds drifting across the sky!
             drawSkyCloudsAndBirds(world)
 
-            // Draw glowing Pickup & Delivery zone beacon rings
             if (inGameplay) {
                 if (physics.phase == DrivePhase.APPROACHING_PICKUP) {
                     val pz = 20f
@@ -378,11 +688,12 @@ class NaserGLRenderer(
                 }
             }
 
-            // Draw distinct Iranian NPC cars (Pride, Paykan, Peugeot, Blue Nissan, Police Patrol)
             for (npc in physics.npcVehicles) {
                 val nx = RoadSpline.centerX(npc.z, physics.biomeSeed) + npc.laneOffset
                 val ny = RoadSpline.elevationY(npc.z, physics.biomeSeed)
                 val mesh = world.meshFor(npc.vehicleType)
+                val npcLights = if (isNightTime || RoadSpline.isInTunnel(npc.z)) 1f else 0f
+                GLES20.glUniform1f(uLightsActive, npcLights)
                 drawMesh(mesh) {
                     Math3D.setIdentity(it)
                     Math3D.translate(it, nx, ny, npc.z)
@@ -392,13 +703,15 @@ class NaserGLRenderer(
                     }
                 }
             }
+            GLES20.glUniform1f(uLightsActive, worldLightsOn)
 
-            // Additive volumetric headlight beams + flashing oncoming xenon flares!
+            // Volumetric headlight flares & cones strictly ON ONLY at night or inside tunnel (or player toggle)
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
             GLES20.glDepthMask(false)
             for ((idx, npc) in physics.npcVehicles.withIndex()) {
-                if (npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
+                val npcLightsOn = isNightTime || RoadSpline.isInTunnel(npc.z)
+                if (npcLightsOn && npc.baseSpeed < 0f && npc.crashTimer <= 0.1f) {
                     val dz = npc.z - physics.truckZ
                     if (dz in 2f..125f) {
                         val flash = oncomingFlashStrength(physics.simTime, idx, dz)
@@ -433,6 +746,7 @@ class NaserGLRenderer(
             val naserStandingOutside = currentScreen == GameScreen.MAIN_MENU ||
                 (inGameplay && truckStopped && (physics.naserOutOfCab || physics.cameraMode == CameraMode.INSPECTION))
 
+            GLES20.glUniform1f(uLightsActive, if (physics.headlightsOn || RoadSpline.isInTunnel(physics.truckZ)) 1f else 0f)
             drawArticulatedTruck(
                 truck,
                 originX = physics.truckX,
@@ -446,6 +760,7 @@ class NaserGLRenderer(
                 skipCabGlass = inCabinView,
                 showDriverInCab = !inCabinView && !naserStandingOutside
             )
+            GLES20.glUniform1f(uLightsActive, worldLightsOn)
 
             if (inCabinView) {
                 drawMesh(truck.steeringWheel) {
@@ -467,7 +782,6 @@ class NaserGLRenderer(
                 val destY = RoadSpline.elevationY(routeLengthMeters, physics.biomeSeed)
                 drawRahman(truck, destX, destY, routeLengthMeters, 165f)
 
-                // Draw animated roadside Police Officers & Tea-House Shopkeepers within camera view
                 for (b in world.bystanders) {
                     if (abs(b.z - camZ) > 195f) continue
                     if (b.isPolice) {
@@ -496,23 +810,6 @@ class NaserGLRenderer(
         GLES20.glDisableVertexAttribArray(aNormal)
         GLES20.glDisableVertexAttribArray(aColor)
         GLES20.glDisableVertexAttribArray(aMat)
-
-        // 3. Draw crisp Persian RTL textured highway & warning signs
-        if (currentScreen != GameScreen.GARAGE) {
-            drawTexturedSigns(world, fogRgb, fogDensity)
-            drawParticles()
-        }
-
-        if (playerProgress.targetFps == 30) {
-            val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
-            val sleepMs = 33L - elapsedMs
-            if (sleepMs > 1L) {
-                try {
-                    Thread.sleep(sleepMs)
-                } catch (_: InterruptedException) {
-                }
-            }
-        }
     }
 
     private fun drawSkyCloudsAndBirds(world: WorldAssets) {
@@ -624,7 +921,17 @@ class NaserGLRenderer(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun drawSkyDome(skyMesh: GpuMesh, biome: RouteBiome) {
+    private fun lerpRgb(
+        a: Triple<Float, Float, Float>,
+        b: Triple<Float, Float, Float>,
+        t: Float
+    ): Triple<Float, Float, Float> = Triple(
+        Math3D.lerp(a.first, b.first, t),
+        Math3D.lerp(a.second, b.second, t),
+        Math3D.lerp(a.third, b.third, t)
+    )
+
+    private fun drawSkyDome(skyMesh: GpuMesh, biome: RouteBiome, nightFactor: Float) {
         GLES20.glDepthMask(false)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -634,9 +941,9 @@ class NaserGLRenderer(
         viewNoTrans[12] = 0f; viewNoTrans[13] = 0f; viewNoTrans[14] = 0f
         Matrix.multiplyMM(vpNoTransMatrix, 0, projMatrix, 0, viewNoTrans, 0)
 
-        val top = Math3D.colorToRgb(biome.skyTop)
-        val mid = Math3D.colorToRgb(biome.skyMid)
-        val hor = Math3D.colorToRgb(biome.skyHorizon)
+        val top = lerpRgb(Math3D.colorToRgb(biome.skyTop), Triple(0.02f, 0.04f, 0.11f), nightFactor)
+        val mid = lerpRgb(Math3D.colorToRgb(biome.skyMid), Triple(0.05f, 0.08f, 0.19f), nightFactor)
+        val hor = lerpRgb(Math3D.colorToRgb(biome.skyHorizon), Triple(0.09f, 0.12f, 0.22f), nightFactor)
         val sun = Math3D.colorToRgb(biome.sunColor)
 
         GLES20.glUniformMatrix4fv(skyVPNoTrans, 1, false, vpNoTransMatrix, 0)
@@ -646,6 +953,7 @@ class NaserGLRenderer(
         GLES20.glUniform3f(skySunDir, biome.sunDirX, biome.sunDirY, biome.sunDirZ)
         GLES20.glUniform3f(skySunCol, sun.first, sun.second, sun.third)
         GLES20.glUniform1f(skyTime, physics.simTime)
+        GLES20.glUniform1f(skyNightFactor, nightFactor)
         GLES20.glUniform1f(skyQualityLevel, playerProgress.graphicsQuality.tier.toFloat())
 
         GLES20.glEnableVertexAttribArray(skyPos)
@@ -656,6 +964,56 @@ class NaserGLRenderer(
 
         GLES20.glDepthFunc(GLES20.GL_LESS)
         GLES20.glDepthMask(true)
+    }
+
+    private fun drawGodRays(biome: RouteBiome, sunRgb: Triple<Float, Float, Float>, nightFactor: Float) {
+        if (nightFactor > 0.78f || playerProgress.graphicsQuality == GraphicsQuality.LOW) return
+        val sunVec = floatArrayOf(biome.sunDirX, biome.sunDirY, biome.sunDirZ, 1f)
+        val clip = FloatArray(4)
+        Matrix.multiplyMV(clip, 0, vpNoTransMatrix, 0, sunVec, 0)
+        if (clip[3] <= 0.05f) return
+
+        val ndcX = clip[0] / clip[3]
+        val ndcY = clip[1] / clip[3]
+        val screenU = ndcX * 0.5f + 0.5f
+        val screenV = ndcY * 0.5f + 0.5f
+
+        // Smooth fade based on how close the sun is to the forward camera frustum
+        val fwdX = lookX - camX
+        val fwdY = lookY - camY
+        val fwdZ = lookZ - camZ
+        val fwdLen = kotlin.math.sqrt(fwdX * fwdX + fwdY * fwdY + fwdZ * fwdZ).coerceAtLeast(0.001f)
+        val sunLen = kotlin.math.sqrt(
+            biome.sunDirX * biome.sunDirX + biome.sunDirY * biome.sunDirY + biome.sunDirZ * biome.sunDirZ
+        ).coerceAtLeast(0.001f)
+        val align = ((fwdX / fwdLen) * (biome.sunDirX / sunLen) +
+            (fwdY / fwdLen) * (biome.sunDirY / sunLen) +
+            (fwdZ / fwdLen) * (biome.sunDirZ / sunLen)).coerceIn(0f, 1f)
+        val intensity = align * align * (1f - nightFactor) * 0.52f
+        if (intensity < 0.015f) return
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+        GLES20.glDepthMask(false)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+
+        GLES20.glUseProgram(godRayProgram)
+        GLES20.glUniform2f(grSunScreenPos, screenU, screenV)
+        GLES20.glUniform3f(grSunColor, sunRgb.first, sunRgb.second, sunRgb.third)
+        GLES20.glUniform1f(grIntensity, intensity)
+        GLES20.glUniform1f(grTime, physics.simTime)
+        GLES20.glUniform1f(grAspect, surfaceWidth.toFloat() / surfaceHeight.toFloat())
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glEnableVertexAttribArray(grPos)
+        godRayQuadBuffer.position(0)
+        GLES20.glVertexAttribPointer(grPos, 2, GLES20.GL_FLOAT, false, 8, godRayQuadBuffer)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(grPos)
+
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawArticulatedTruck(
@@ -908,9 +1266,9 @@ class NaserGLRenderer(
 
     private fun drawParticles() {
         val maxDraw = when (playerProgress.graphicsQuality) {
-            GraphicsQuality.LOW -> 20
-            GraphicsQuality.MEDIUM -> 40
-            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 64
+            GraphicsQuality.LOW -> 40
+            GraphicsQuality.MEDIUM -> 80
+            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 128
         }
         var activeCount = 0
         var idx = 0

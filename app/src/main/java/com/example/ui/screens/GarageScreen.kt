@@ -320,11 +320,24 @@ fun GarageScreen(
                                     modifier = Modifier.padding(12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
+                                    val baseCol = Color(livery.primaryColorHex)
+                                    val metallicBrush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.55f),
+                                            baseCol,
+                                            baseCol.copy(
+                                                red = (baseCol.red * 0.62f).coerceIn(0f, 1f),
+                                                green = (baseCol.green * 0.62f).coerceIn(0f, 1f),
+                                                blue = (baseCol.blue * 0.62f).coerceIn(0f, 1f)
+                                            ),
+                                            Color(livery.stripeColorHex).copy(alpha = 0.72f)
+                                        )
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .size(54.dp)
                                             .clip(CircleShape)
-                                            .background(Color(livery.primaryColorHex))
+                                            .background(metallicBrush)
                                             .border(3.dp, Color(livery.stripeColorHex), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {

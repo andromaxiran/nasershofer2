@@ -3,12 +3,14 @@ package com.example.data
 object GameCatalog {
 
     val liveries: List<TruckLivery> = listOf(
-        TruckLivery("saffron_classic", "نارنجی زعفرانی", 0xFFE87A14.toInt(), 0xFF14B8A6.toInt(), 0),
-        TruckLivery("turquoise_yazd", "فیروزه‌ای یزد", 0xFF0E9F9A.toInt(), 0xFFFFC845.toInt(), 2500000),
-        TruckLivery("crimson_tabriz", "زرشکی تبریز", 0xFFB8293D.toInt(), 0xFFF4EFE6.toInt(), 3800000),
-        TruckLivery("lapis_isfahan", "لاجوردی اصفهان", 0xFF1D4E89.toInt(), 0xFFFFA62B.toInt(), 4600000),
-        TruckLivery("emerald_caspian", "سبز کاسپین", 0xFF1B7F5C.toInt(), 0xFFEAE2B7.toInt(), 5400000),
-        TruckLivery("obsidian_gold", "مشکی سلطنتی", 0xFF23222E.toInt(), 0xFFFFBE2E.toInt(), 7500000)
+        TruckLivery("saffron_classic", "نارنجی متالیک زعفرانی", 0xFFE87A14.toInt(), 0xFF14B8A6.toInt(), 0, metallic = 0.84f, roughness = 0.16f, flakeIntensity = 0.82f),
+        TruckLivery("turquoise_yazd", "فیروزه‌ای متالیک یزد", 0xFF0E9F9A.toInt(), 0xFFFFC845.toInt(), 2500000, metallic = 0.86f, roughness = 0.15f, flakeIntensity = 0.85f),
+        TruckLivery("crimson_tabriz", "زرشکی متالیک تبریز", 0xFFB8293D.toInt(), 0xFFF4EFE6.toInt(), 3800000, metallic = 0.88f, roughness = 0.14f, flakeIntensity = 0.88f),
+        TruckLivery("lapis_isfahan", "لاجوردی متالیک اصفهان", 0xFF1D4E89.toInt(), 0xFFFFA62B.toInt(), 4600000, metallic = 0.90f, roughness = 0.14f, flakeIntensity = 0.90f),
+        TruckLivery("emerald_caspian", "سبز متالیک کاسپین", 0xFF1B7F5C.toInt(), 0xFFEAE2B7.toInt(), 5400000, metallic = 0.86f, roughness = 0.15f, flakeIntensity = 0.84f),
+        TruckLivery("silver_chrome_salar", "نقره‌ای کروم سالار", 0xFFBFC8D4.toInt(), 0xFF0E9F9A.toInt(), 6200000, metallic = 0.95f, roughness = 0.10f, flakeIntensity = 0.92f),
+        TruckLivery("obsidian_gold", "مشکی متالیک سلطنتی", 0xFF23222E.toInt(), 0xFFFFBE2E.toInt(), 7500000, metallic = 0.91f, roughness = 0.12f, flakeIntensity = 0.92f),
+        TruckLivery("gold_persepolis", "طلایی متالیک تخت جمشید", 0xFFD49B2A.toInt(), 0xFF23222E.toInt(), 8800000, metallic = 0.93f, roughness = 0.12f, flakeIntensity = 0.96f)
     )
 
     val contracts: List<CargoContract> = listOf(

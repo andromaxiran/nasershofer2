@@ -46,21 +46,26 @@ class SignTextureCache(context: Context) {
 
     fun initTextures() {
         release()
-        for (kind in SignKind.entries) {
-            val bmp = renderSignBitmap(kind)
-            val ids = IntArray(1)
-            GLES20.glGenTextures(1, ids, 0)
-            val texId = ids[0]
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
-            bmp.recycle()
-            textures[kind] = texId
-        }
+        while (initNextSign()) { /* upload all */ }
+    }
+
+    /** Uploads one missing sign texture and returns true if more remain. */
+    fun initNextSign(): Boolean {
+        val next = SignKind.entries.firstOrNull { !textures.containsKey(it) } ?: return false
+        val bmp = renderSignBitmap(next)
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        val texId = ids[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+        bmp.recycle()
+        textures[next] = texId
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        return SignKind.entries.any { !textures.containsKey(it) }
     }
 
     fun textureFor(kind: SignKind): Int = textures[kind] ?: 0
