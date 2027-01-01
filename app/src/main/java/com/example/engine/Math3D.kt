@@ -69,8 +69,8 @@ object Math3D {
  * Road travels predominantly along +Z with gentle scenic Iranian S-curves and elevation waves.
  */
 object RoadSpline {
-    const val ROAD_HALF_WIDTH = 7.2f
-    const val GUARDRAIL_OFFSET = 8.4f
+    const val ROAD_HALF_WIDTH = 8.8f
+    const val GUARDRAIL_OFFSET = 10.2f
 
     fun centerX(z: Float, biomeSeed: Float = 1f): Float {
         val s = z * 0.0068f
@@ -123,9 +123,9 @@ object RoadSpline {
             if (!isOnViaduct(z) && !isInTunnel(z)) {
                 val pattern = sin(z * 0.137f + biomeSeed * 2.1f)
                 val lane = when {
-                    pattern > 0.35f -> 2.8f + (idx % 3) * 0.65f
-                    pattern < -0.35f -> -2.8f - (idx % 3) * 0.65f
-                    else -> if (idx % 2 == 0) 0.8f else -0.9f
+                    pattern > 0.35f -> 3.6f + (idx % 3) * 0.65f
+                    pattern < -0.35f -> -3.6f - (idx % 3) * 0.65f
+                    else -> if (idx % 2 == 0) 1.0f else -1.0f
                 }
                 val radius = 1.15f + (idx % 3) * 0.22f
                 list.add(RoadPothole(z = z, laneOffset = lane, radius = radius))
@@ -196,7 +196,7 @@ object RoadSpline {
         val roadsideZs = listOf(95f, 310f, 640f, 960f, 1320f, 1740f, 2240f, 2720f)
         roadsideZs.forEachIndexed { idx, rz ->
             if (rz < routeLength - 120f && !isOnViaduct(rz) && !isInTunnel(rz)) {
-                val rx = centerX(rz, biomeSeed) - 10.2f
+                val rx = centerX(rz, biomeSeed) - 12.0f
                 val ry = elevationY(rz, biomeSeed) + 3.05f
                 val kind = if (idx % 2 == 0) SignKind.SLOW_DOWN_CURVE else SignKind.SPEED_LIMIT_75
                 signs.add(
@@ -220,7 +220,7 @@ object RoadSpline {
                 signs.add(
                     WorldSignPlacement(
                         z = sz,
-                        x = centerX(sz, biomeSeed) - 10.2f,
+                        x = centerX(sz, biomeSeed) - 12.0f,
                         y = elevationY(sz, biomeSeed) + 3.05f,
                         width = 3.6f,
                         height = 1.8f,
@@ -238,7 +238,7 @@ object RoadSpline {
                 signs.add(
                     WorldSignPlacement(
                         z = sz,
-                        x = centerX(sz, biomeSeed) - 10.2f,
+                        x = centerX(sz, biomeSeed) - 12.0f,
                         y = elevationY(sz, biomeSeed) + 3.10f,
                         width = 3.6f,
                         height = 1.8f,

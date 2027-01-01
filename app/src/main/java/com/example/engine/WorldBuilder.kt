@@ -208,7 +208,7 @@ object WorldBuilder {
             }
             for (side in listOf(-1f, 1f)) {
                 val tCol = if (segIdx % 2 == 0) biome.terrainColor else biome.terrainAltColor
-                val dists = floatArrayOf(sw, sw + 8.5f, 34f, 78f, 148f, 238f)
+                val dists = floatArrayOf(sw, sw + 8.5f, 36f, 80f, 150f, 240f)
                 val pts0 = Array(6) { idx ->
                     val d = dists[idx]
                     val px = x0 + side * d
@@ -235,8 +235,8 @@ object WorldBuilder {
                 }
             }
 
-            // Dense procedural grass blade tufts, bushes & wildflowers cleanly outside the shoulder
-            if (!viaduct && !RoadSpline.isInTunnel(z)) {
+            // Lightweight procedural grass blade tufts & bushes cleanly outside the shoulder
+            if (!viaduct && !RoadSpline.isInTunnel(z) && (segIdx % 3 == 0 || segIdx % 4 == 1)) {
                 for (side in listOf(-1f, 1f)) {
                     val gz = z + rng.nextFloat() * 5.0f
                     val gx = RoadSpline.centerX(gz, seed) + side * (sw + 1.0f + rng.nextFloat() * 5.8f)
@@ -247,9 +247,9 @@ object WorldBuilder {
                         else -> 0xFF3E7D44.toInt()
                     }
                     if (!intrudesRoad(gx, gz, 0.9f, 0.9f, seed, RoadSpline.GUARDRAIL_OFFSET + 1.25f) && !nearRoadsideSign(gx, gz)) {
-                        if (segIdx % 2 == 0) {
+                        if (segIdx % 3 == 0) {
                             addGrassAndFlowers(m, gx, gy, gz, grassCol, biome != RouteBiome.KAVIR_DESERT, rng)
-                        } else if (rng.nextFloat() < 0.72f) {
+                        } else if (segIdx % 4 == 1 && rng.nextFloat() < 0.72f) {
                             addLushBush(m, gx + side * (1.2f + rng.nextFloat() * 2.5f), gy, gz, 0.75f + rng.nextFloat() * 0.55f, grassCol, biome != RouteBiome.KAVIR_DESERT, rng)
                         }
                     }
@@ -259,21 +259,21 @@ object WorldBuilder {
             // Lush trees, rounded hills (تپه), mountain peaks (کوه), and canyon rocks — all road & sign clearance checked!
             if (segIdx % 3 == 0 && !viaduct && !RoadSpline.isInTunnel(z)) {
                 val side = if (rng.nextBoolean()) 1f else -1f
-                val dist = 13.0f + rng.nextFloat() * 19f
+                val dist = 15.2f + rng.nextFloat() * 18f
                 val tx = x0 + side * dist
                 val ty = y0 + (dist - sw) * 0.03f - 0.32f
                 if (!intrudesRoad(tx, z, 2.6f, 2.6f, seed) && !nearRoadsideSign(tx, z)) {
                     when (biome) {
                         RouteBiome.CASPIAN_FOREST -> {
                             addCypressOrPine(m, tx, ty, z, 1.05f + rng.nextFloat() * 0.95f, 0xFF235234.toInt())
-                            val ox = x0 - side * (14f + rng.nextFloat() * 16f)
+                            val ox = x0 - side * (16.2f + rng.nextFloat() * 16f)
                             if (!intrudesRoad(ox, z + 2f, 2.4f, 2.4f, seed) && !nearRoadsideSign(ox, z + 2f)) {
                                 addCypressOrPine(m, ox, y0 - 0.28f, z + 2f, 1.25f, 0xFF2D6641.toInt())
                             }
                         }
                         RouteBiome.SHIRAZ_VILLAGE -> {
                             addCypressOrPine(m, tx, ty, z, 0.95f + rng.nextFloat() * 0.65f, 0xFF3E6E3B.toInt())
-                            val ox = x0 - side * (15f + rng.nextFloat() * 12f)
+                            val ox = x0 - side * (16.2f + rng.nextFloat() * 12f)
                             if (rng.nextFloat() < 0.45f && !intrudesRoad(ox, z + 1.5f, 2.6f, 2.6f, seed) && !nearRoadsideSign(ox, z + 1.5f)) {
                                 addBroadLeafTree(m, ox, y0 - 0.28f, z + 1.5f, 1.0f, 0xFF4F8A42.toInt())
                             }
@@ -281,7 +281,7 @@ object WorldBuilder {
                         RouteBiome.KAVIR_DESERT -> {
                             if (rng.nextFloat() < 0.35f) addDesertBoulder(m, tx, ty, z, 1.6f + rng.nextFloat() * 2.0f, 0xFFB07B4E.toInt())
                             else addDesertShrub(m, tx, ty, z, 0xFF7D8C50.toInt())
-                            val ox = x0 - side * 15f
+                            val ox = x0 - side * 16.2f
                             if (rng.nextFloat() < 0.25f && !intrudesRoad(ox, z + 2f, 2.2f, 2.2f, seed) && !nearRoadsideSign(ox, z + 2f)) {
                                 addCypressOrPine(m, ox, y0 - 0.28f, z + 2f, 0.85f, 0xFF4A6E44.toInt())
                             }
@@ -289,7 +289,7 @@ object WorldBuilder {
                         else -> {
                             if (rng.nextFloat() < 0.55f) addCypressOrPine(m, tx, ty, z, 0.9f + rng.nextFloat() * 0.7f, 0xFF3D5C38.toInt())
                             else addBroadLeafTree(m, tx, ty, z, 0.95f, 0xFF547D44.toInt())
-                            val ox = x0 - side * (16f + rng.nextFloat() * 14f)
+                            val ox = x0 - side * (16.2f + rng.nextFloat() * 14f)
                             if (rng.nextFloat() < 0.35f && !intrudesRoad(ox, z, 3.0f, 3.0f, seed) && !nearRoadsideSign(ox, z)) {
                                 addDesertBoulder(m, ox, y0 - 0.28f, z, 1.6f + rng.nextFloat() * 2.0f, 0xFF9C5D43.toInt())
                             }
@@ -360,7 +360,7 @@ object WorldBuilder {
         while (shopZ < routeLength - 130f) {
             if (!RoadSpline.isOnViaduct(shopZ) && !RoadSpline.isInTunnel(shopZ)) {
                 val sideDir = if (shopIdx % 2 == 0) -1f else 1f
-                val sx = safeOffsetFromRoad(shopZ, sideDir, 17.5f, 5.2f, 6.2f, seed)
+                val sx = safeOffsetFromRoad(shopZ, sideDir, 19.5f, 5.2f, 6.2f, seed)
                 val sy = RoadSpline.elevationY(shopZ, seed)
                 addRoadsideShop(
                     m,
@@ -387,14 +387,14 @@ object WorldBuilder {
 
         // Roadside Fuel Stations cleanly outside the right shoulder
         for (fuelZ in RoadSpline.fuelStationsForRoute(routeLength)) {
-            val fx = safeOffsetFromRoad(fuelZ, -1f, 19.2f, 7.2f, 12.5f, seed)
+            val fx = safeOffsetFromRoad(fuelZ, -1f, 21.2f, 7.2f, 12.5f, seed)
             addFuelStation(m, fx, RoadSpline.elevationY(fuelZ, seed), fuelZ)
         }
 
         // Iranian Traffic Police Speed-Trap Checkpoints neatly beside shoulder
         val checkpoints = RoadSpline.policeCheckpointsForRoute(routeLength)
         for (cp in checkpoints) {
-            val px = safeOffsetFromRoad(cp.z, -1f, 15.2f, 4.2f, 6.5f, seed)
+            val px = safeOffsetFromRoad(cp.z, -1f, 17.2f, 4.2f, 6.5f, seed)
             val py = RoadSpline.elevationY(cp.z, seed)
             addPoliceCheckpointBooth(m, px, py, cp.z)
             bystanders.add(
@@ -476,7 +476,7 @@ object WorldBuilder {
             abs(cos(z * 0.031f - side * 0.7f + seed * 1.3f)) * 0.38f
         val canyonSwell = (sin(z * 0.0085f + side * 2.1f) * 0.5f + 0.5f)
         return when {
-            distFromRoad < 20f -> roadY - 0.36f + valleyDrop * 0.48f + foothill * 0.32f
+            distFromRoad < 22f -> roadY - 0.36f + valleyDrop * 0.48f + foothill * 0.32f
             distFromRoad < 42f -> roadY + valleyDrop * 0.92f + foothill + (ridgeWave * 4.5f)
             distFromRoad < 90f -> roadY + valleyDrop * 0.5f + (16f + ridgeWave * 24f + canyonSwell * 12f) * ridgeBoost
             distFromRoad < 165f -> roadY + (36f + ridgeWave * 46f + canyonSwell * 22f) * ridgeBoost
@@ -696,10 +696,10 @@ object WorldBuilder {
         val stone = 0xFFB08D6A.toInt()
         val stoneDark = 0xFF8C6B4E.toInt()
         // Sculpted twin piers + compact cap beam strictly below the asphalt deck (top at deckY - 1.0m)
-        m.addBox(cx - 5.4f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
-        m.addBox(cx + 5.4f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
-        m.addBox(cx, deckY - 1.60f, z, 15.2f, 1.2f, 3.2f, stoneDark, roughness = 0.86f, detailType = 2f)
-        m.addBox(cx, deckY - 4.4f, z, 9.2f, 1.1f, 2.4f, stone, roughness = 0.86f)
+        m.addBox(cx - 6.6f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
+        m.addBox(cx + 6.6f, deckY - 12.6f, z, 2.5f, 23.2f, 3.0f, stone, roughness = 0.88f, detailType = 2f)
+        m.addBox(cx, deckY - 1.60f, z, 18.4f, 1.2f, 3.2f, stoneDark, roughness = 0.86f, detailType = 2f)
+        m.addBox(cx, deckY - 4.4f, z, 11.2f, 1.1f, 2.4f, stone, roughness = 0.86f)
     }
 
     private fun addHighwayLampPost(m: MeshBuilder, x: Float, y: Float, z: Float, armDir: Float) {
@@ -722,9 +722,9 @@ object WorldBuilder {
         val signGreen = 0xFF0E6B47.toInt()
         val start = m.currentFloatCount()
         val frameZ = z + 0.18f
-        m.addCylinder(cx - 9.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
-        m.addCylinder(cx + 9.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
-        m.addBox(cx, signY + 0.15f, frameZ + 0.12f, 20.4f, 0.42f, 0.42f, steel, metallic = 0.8f, roughness = 0.35f)
+        m.addCylinder(cx - 11.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
+        m.addCylinder(cx + 11.8f, groundY + 4.8f, frameZ, 0.26f, 0.22f, 9.6f, 8, steel, 'Y', metallic = 0.8f, roughness = 0.35f)
+        m.addBox(cx, signY + 0.15f, frameZ + 0.12f, 24.4f, 0.42f, 0.42f, steel, metallic = 0.8f, roughness = 0.35f)
         m.addBeveledBox(cx, signY, frameZ, w + 0.22f, h + 0.18f, 0.16f, 0.05f, signGreen, roughness = 0.42f)
         m.rotateRangeY(start, cx, z, yawDeg)
     }
@@ -783,15 +783,15 @@ object WorldBuilder {
         val yellow = 0xFFFFB703.toInt()
         val containerColors = listOf(0xFF0E7C7B.toInt(), 0xFFD95B26.toInt(), 0xFF264653.toInt(), 0xFFE9A03B.toInt())
 
-        m.addBox(cx - 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
-        m.addBox(cx + 10.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
-        m.addBeveledBox(cx, cy + 9.6f, cz, 24.4f, 2.6f, 3.4f, 0.15f, brick, roughness = 0.85f, detailType = 10f)
+        m.addBox(cx - 12.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
+        m.addBox(cx + 12.6f, cy + 5.2f, cz, 2.6f, 10.4f, 3.2f, brick, roughness = 0.85f, detailType = 10f)
+        m.addBeveledBox(cx, cy + 9.6f, cz, 28.4f, 2.6f, 3.4f, 0.15f, brick, roughness = 0.85f, detailType = 10f)
         m.addBox(cx, cy + 9.6f, cz, 14.5f, 1.0f, 3.6f, if (isOrigin) 0xFF14B8A6.toInt() else 0xFFFF8C1A.toInt(), emissive = 0.65f, detailType = 3f)
 
         for (i in 0..3) {
             val sideDir = if (i % 2 == 0) 1f else -1f
             val bz = cz + (i - 1.5f) * 6.5f
-            val bx = safeOffsetFromRoad(bz, sideDir, 17f + (i / 2) * 4.5f, 2.0f, 4.8f, seed)
+            val bx = safeOffsetFromRoad(bz, sideDir, 19f + (i / 2) * 4.5f, 2.0f, 4.8f, seed)
             val by = RoadSpline.elevationY(bz, seed)
             m.addBeveledBox(bx, by + 1.5f, bz, 3.0f, 3.0f, 8.8f, 0.08f, containerColors[i], metallic = 0.45f, roughness = 0.48f)
             if (i < 2) {
@@ -800,14 +800,14 @@ object WorldBuilder {
         }
 
         val gDir = if (isOrigin) -1f else 1f
-        val gx = safeOffsetFromRoad(cz, gDir, 21f, 6.2f, 1.5f, seed)
+        val gx = safeOffsetFromRoad(cz, gDir, 23f, 6.2f, 1.5f, seed)
         m.addBox(gx - 5.5f, cy + 8.5f, cz, 1.1f, 17f, 1.1f, yellow, metallic = 0.5f, roughness = 0.35f)
         m.addBox(gx + 5.5f, cy + 8.5f, cz, 1.1f, 17f, 1.1f, yellow, metallic = 0.5f, roughness = 0.35f)
         m.addBox(gx, cy + 16.5f, cz, 16.5f, 1.6f, 2.0f, yellow, metallic = 0.5f, roughness = 0.35f)
 
         for (si in 0..2) {
             val sz = cz - 14f + si * 5.2f
-            val sx = safeOffsetFromRoad(sz, 1f, 24f, 2.5f, 2.5f, seed)
+            val sx = safeOffsetFromRoad(sz, 1f, 26f, 2.5f, 2.5f, seed)
             m.addCylinder(sx, cy + 6.5f, sz, 2.1f, 2.1f, 13f, 14, 0xFFD0CEC9.toInt(), 'Y', metallic = 0.2f, roughness = 0.65f)
         }
     }
@@ -828,10 +828,10 @@ object WorldBuilder {
             val midZ = z + step * 0.5f
             val midX = RoadSpline.centerX(midZ, seed)
             val midY = RoadSpline.elevationY(midZ, seed)
-            // Spline-following inner walls positioned outside guardrails (9.6m) so tunnel walls never touch road
+            // Spline-following inner walls positioned outside widened guardrails (10.2m) so tunnel walls never touch road
             for (side in listOf(-1f, 1f)) {
-                val wx0 = x0 + side * 9.8f
-                val wx1 = x1 + side * 9.8f
+                val wx0 = x0 + side * 11.6f
+                val wx1 = x1 + side * 11.6f
                 val inDir = -side
                 val n = Vec3(inDir, 0f, 0f)
                 m.quad(
@@ -840,7 +840,7 @@ object WorldBuilder {
                     Math3D.colorToRgb(wallCol), roughness = 0.9f, detailType = 10f, customNormal = n
                 )
             }
-            m.addBox(midX, midY + 9.2f, midZ, 24.0f, 3.0f, step + 0.8f, rock, roughness = 0.95f, detailType = 2f)
+            m.addBox(midX, midY + 9.2f, midZ, 27.6f, 3.0f, step + 0.8f, rock, roughness = 0.95f, detailType = 2f)
             m.addBox(midX, midY + 7.55f, midZ, 1.8f, 0.22f, 1.6f, 0xFFFFD080.toInt(), emissive = 1.45f, detailType = 3f)
             z = zNext
         }

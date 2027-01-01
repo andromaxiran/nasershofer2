@@ -69,7 +69,7 @@ class TruckPhysicsEngine {
     var suspBounceY = 0f
     var simTime = 0f
     // Continuous day-night cycle phase (0.0=dawn, 0.25=noon, 0.50=golden sunset, 0.75=midnight)
-    var dayNightPhase = 0.40f
+    var dayNightPhase = 0.28f
     private var prevIsNight = false
     val nightFactor: Float
         get() {
@@ -135,7 +135,7 @@ class TruckPhysicsEngine {
         activeBiome = biome
         val z = 195f
         truckZ = z
-        truckX = RoadSpline.centerX(z, biomeSeed) - 2.6f
+        truckX = RoadSpline.centerX(z, biomeSeed) - 3.4f
         truckY = RoadSpline.elevationY(z, biomeSeed)
         truckYawDeg = RoadSpline.yawDeg(z, biomeSeed)
         trailerYawDeg = truckYawDeg
@@ -144,7 +144,7 @@ class TruckPhysicsEngine {
         hasCargo = true
         naserOutOfCab = true
         naserWaving = true
-        dayNightPhase = 0.42f // golden late afternoon showcase for God Rays & mountains
+        dayNightPhase = 0.28f // bright clear daytime blue sky showcase
         headlightsOn = false
         manualHeadlightOverride = false
         prevIsNight = false
@@ -156,7 +156,7 @@ class TruckPhysicsEngine {
         activeBiome = contract.biome
         val startZ = 2f
         truckZ = startZ
-        truckX = RoadSpline.centerX(startZ, biomeSeed) - 2.8f
+        truckX = RoadSpline.centerX(startZ, biomeSeed) - 3.4f
         truckY = RoadSpline.elevationY(startZ, biomeSeed)
         truckYawDeg = RoadSpline.yawDeg(startZ, biomeSeed)
         trailerYawDeg = truckYawDeg
@@ -186,13 +186,13 @@ class TruckPhysicsEngine {
         crashFxTimer = 0f
         potholeCooldown = 0f
         potholeJoltTimer = 0f
-        // Start each biome at a fitting sunlit/golden-hour phase so headlights stay OFF in day and turn ON at dusk/night
+        // Start each biome in bright blue daylight so headlights stay OFF in day and turn ON at dusk/night
         dayNightPhase = when (contract.biome) {
-            RouteBiome.ZAGROS_PASS -> 0.44f
-            RouteBiome.ISFAHAN_TERMINAL -> 0.40f
-            RouteBiome.KAVIR_DESERT -> 0.28f
+            RouteBiome.ZAGROS_PASS -> 0.28f
+            RouteBiome.ISFAHAN_TERMINAL -> 0.30f
+            RouteBiome.KAVIR_DESERT -> 0.25f
             RouteBiome.SHIRAZ_VILLAGE -> 0.25f
-            RouteBiome.CASPIAN_FOREST -> 0.34f
+            RouteBiome.CASPIAN_FOREST -> 0.29f
         }
         headlightsOn = false
         manualHeadlightOverride = false
@@ -228,7 +228,7 @@ class TruckPhysicsEngine {
             npcVehicles.add(
                 NpcVehicleState(
                     z = z,
-                    laneOffset = if (oncoming) 3.4f else -3.4f,
+                    laneOffset = if (oncoming) 4.8f else -4.8f,
                     speed = spd,
                     baseSpeed = spd,
                     vehicleType = vType
@@ -651,7 +651,7 @@ class TruckPhysicsEngine {
         if (overlapX < overlapZ * 0.85f) {
             val dirX = if (dx >= 0f) 1f else -1f
             truckX += dirX * overlapX * 0.65f
-            npc.laneOffset = (npc.laneOffset - dirX * overlapX * 0.45f).coerceIn(-5.6f, 5.6f)
+            npc.laneOffset = (npc.laneOffset - dirX * overlapX * 0.45f).coerceIn(-7.2f, 7.2f)
             truckYawDeg += dirX * 1.8f
         } else {
             val dirZ = if (dz >= 0f) 1f else -1f

@@ -159,7 +159,7 @@ class NaserGLRenderer(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
-        GLES20.glClearColor(0.24f, 0.16f, 0.30f, 1f)
+        GLES20.glClearColor(0.32f, 0.58f, 0.88f, 1f)
 
         // Frame 0 fast path: compile only the lightweight sky shader and build the 6-quad sky dome
         // so the very first swap finishes well under the SurfaceSyncGroup 1000ms deadline.
@@ -297,13 +297,15 @@ class NaserGLRenderer(
     }
 
     private fun ensureReflectionFboIfNeeded() {
-        val wantPlanar = playerProgress.reflectionsEnabled && playerProgress.graphicsQuality.tier >= 1
+        val wantPlanar = currentScreen == GameScreen.GARAGE &&
+            playerProgress.reflectionsEnabled &&
+            playerProgress.graphicsQuality.tier >= 2
         if (!wantPlanar) {
             if (reflFboId != 0) releaseReflectionFbo()
             return
         }
-        val maxDim = if (playerProgress.graphicsQuality.tier >= 2) 480 else 288
-        val scale = if (playerProgress.graphicsQuality.tier >= 2) 0.42f else 0.28f
+        val maxDim = 256
+        val scale = 0.28f
         val aspect = surfaceWidth.toFloat() / surfaceHeight.toFloat()
         var targetW = (surfaceWidth * scale).toInt().coerceIn(128, maxDim)
         var targetH = (targetW / aspect).toInt().coerceIn(96, maxDim)
@@ -527,8 +529,9 @@ class NaserGLRenderer(
             RouteBiome.KAVIR_DESERT -> 0.14f
         }
 
-        val usePlanarRefl = playerProgress.reflectionsEnabled &&
-            playerProgress.graphicsQuality.tier >= 1 &&
+        val usePlanarRefl = isGarage &&
+            playerProgress.reflectionsEnabled &&
+            playerProgress.graphicsQuality.tier >= 2 &&
             reflFboReady && reflFboId != 0
 
         // 0. Real-time planar reflection pass (renders mirrored world into offscreen FBO)
@@ -1054,7 +1057,7 @@ class NaserGLRenderer(
     }
 
     private fun drawGodRays(biome: RouteBiome, sunRgb: Triple<Float, Float, Float>, nightFactor: Float) {
-        if (nightFactor > 0.78f || playerProgress.graphicsQuality == GraphicsQuality.LOW) return
+        if (nightFactor > 0.78f || playerProgress.graphicsQuality.tier < 2) return
         val sunVec = floatArrayOf(biome.sunDirX, biome.sunDirY, biome.sunDirZ, 1f)
         val clip = FloatArray(4)
         Matrix.multiplyMV(clip, 0, vpNoTransMatrix, 0, sunVec, 0)
@@ -1353,9 +1356,9 @@ class NaserGLRenderer(
 
     private fun drawParticles() {
         val maxDraw = when (playerProgress.graphicsQuality) {
-            GraphicsQuality.LOW -> 40
-            GraphicsQuality.MEDIUM -> 80
-            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 128
+            GraphicsQuality.LOW -> 24
+            GraphicsQuality.MEDIUM -> 48
+            GraphicsQuality.HIGH, GraphicsQuality.ULTRA -> 96
         }
         var activeCount = 0
         var idx = 0
